@@ -1,0 +1,7 @@
+/* 20261204c：字体子集（pyftsubset，按游戏内实际用字）+ woff2。
+   与 skin.css 同名同字重，后定义者生效，故 skin.css 里的 .otf 不再下载；skin.css 内容未改。
+   .otf 同路径也已换成同一子集，作旧浏览器兜底。重新生成见 tools/subset_fonts.sh */
+@font-face{font-family:"Guren Serif";src:url("../assets/fonts/NotoSerifCJKsc-Regular.woff2") format("woff2"),url("../assets/fonts/NotoSerifCJKsc-Regular.otf") format("opentype");font-weight:400;}
+@font-face{font-family:"Guren Serif";src:url("../assets/fonts/NotoSerifCJKsc-Bold.woff2") format("woff2"),url("../assets/fonts/NotoSerifCJKsc-Bold.otf") format("opentype");font-weight:700;}
+@font-face{font-family:"Guren Sans";src:url("../assets/fonts/NotoSansCJKsc-Regular.woff2") format("woff2"),url("../assets/fonts/NotoSansCJKsc-Regular.otf") format("opentype");font-weight:400;}
+@font-face{font-family:"Guren Sans";src:url("../assets/fonts/NotoSansCJKsc-Bold.woff2") format("woff2"),url("../assets/fonts/NotoSansCJKsc-Bold.otf") format("opentype");font-weight:700;}

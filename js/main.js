@@ -18,10 +18,15 @@ function fit(){
 }
 async function boot(){
   GD.UI.init(); fit(); window.addEventListener('resize',fit); window.addEventListener('orientationchange',()=>setTimeout(fit,200));
-  document.getElementById('loading').textContent='载入中……';
-  await GD.loadAssets();
+  const loadingEl=document.getElementById('loading'); loadingEl.textContent='载入中……';
+  // 20261204c：先只载标题背景与字体，标题出来后再后台载其余素材；进游戏/读档前等素材载完
+  await GD.loadTitleAssets();
   if(document.fonts&&document.fonts.ready) await Promise.race([document.fonts.ready,new Promise(r=>setTimeout(r,1500))]);
-  document.getElementById('loading').remove();
+  loadingEl.style.display='none';
+  GD.assetsDone=false;
+  GD.assetsReady=GD.loadAssets().then(()=>{ GD.assetsDone=true; });
+  const gate=fn=>function(...a){ if(GD.assetsDone) return fn.apply(this,a); loadingEl.style.display=''; const self=this; return GD.assetsReady.then(()=>{ loadingEl.style.display='none'; return fn.apply(self,a); }); };
+  G.newGame=gate(G.newGame); G.load=gate(G.load);
   const cv=document.getElementById('cv'); const ctx=cv.getContext('2d'); GD.ctx=ctx; fit();
   GD.UI.title();
   let last=performance.now();

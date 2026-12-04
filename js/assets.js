@@ -120,12 +120,15 @@ GD.VOL2={shadow:true,light:true,sort:true,scale:true,flash:true};
 GD.RELIT={heiyi:1,douzi:1,guwan:1,laozhou:1,player:1,daoba:1,qin:1,laisan:1,sunpo:1,laohan:1,qian:1,amu:1,yabo:1,xiaolian:1,huolang:1,captive:1,villager:1,yamen:1,dipi:1,zeidao:1,zeigong:1,zeidun:1,shuigui:1,leijiu:1,kuilei:1,lang:1,qin_boss:1,liu:1};
 GD.RELIT_K={};
 GD.HITFLASH={a:0.16,dur:0.08,rad:0.36,edgeA:0.32}; // 局部暖白；亮边更短更淡，避免整圈描边贴纸 // 受击闪：加性透明度 / 可见时长(秒) / 局部半径(帧高比) // 单个 look 的 relitK 覆盖（默认用 GD.LIGHTING_CHAR.relitK） // 美术三第一批重绘（art/prod/sprites/relit/），自带明暗
-GD.ASSET_V='20261204b'; // 同名文件更新后破缓存（含刚拉齐响度的 BGM）
+GD.ASSET_V='20261204c'; // 同名文件更新后破缓存（含刚拉齐响度的 BGM）
 GD.assetUrl=function(src){ if(!src) return src; return src+(src.indexOf('?')>=0?'&':'?')+'v='+GD.ASSET_V; };
 function load(key,src){
+  if(IMG[key]) return Promise.resolve(); /* 标题页已先载的不重复下载 */
   return new Promise(res=>{ const im=new Image(); im.onload=()=>{IMG[key]=im;res();}; im.onerror=()=>{MISSING[key]=src;res();}; im.src=GD.assetUrl(src); });
 }
 
+// 20261204c：标题页只需背景图（logo 在 skin.css 里隐藏，也一并先载以免点开后才出），其余素材在标题显示后后台加载
+GD.loadTitleAssets = function(){ const U=GD.MANIFEST.ui; return Promise.all(['title_bg','logo'].filter(k=>U[k]).map(k=>load('ui_'+k,U[k]))); };
 GD.loadAssets = async function(){
   const jobs=[];
   // 可选素材：缺图不计入占位，绘制时回退
@@ -158,7 +161,7 @@ GD.loadAssets = async function(){
   for(const k in GD.EXTRA_IMG) jobs.push(load(k,GD.EXTRA_IMG[k]));
   for(const k in GD.MANIFEST.ui) jobs.push(load('ui_'+k,GD.MANIFEST.ui[k]));
   await Promise.all(jobs);
-  if(GD.audio&&GD.audio.loadSfx) await GD.audio.loadSfx();
+  /* 20261204c：音效不再在启动时预载，改为第一次点击（A.init）后后台加载 */
   GD.placeholderCount = Object.keys(MISSING).length;
 };
 
