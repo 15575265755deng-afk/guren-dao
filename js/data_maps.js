@@ -68,10 +68,12 @@ GD.MAPS.qingshi = {
   acts:[
     {id:'kite',x:21.5,y:9.6,label:'看看树上',cond:s=>s.q.s_feng&&!s.qd.s_feng&&!s.inv.fengzheng,script:'kite_tree'},
     {id:'grave',x:27.5,y:36.4,label:'长风的坟',script:'grave'},
+    {id:'paifang_look',x:50.2,y:19.4,label:'看看牌坊',cond:s=>!s.f.intro_seen,script:'intro_look'},
     {id:'qs_door_gu',x:11.5,y:17.3,label:'顾家门',cond:s=>st(s)>=13&&!s.f.door_seen,script:'gu_door'},
   ],
   triggers:[
-    {id:'t_intro',x:49,y:18,w:4,h:5,once:true,script:'intro_town'},
+    // 20261204d：开场不再自动播过场（cond 恒为假，旧存档也不会再触发）；同样内容改到牌坊下主动查看 → intro_look
+    {id:'t_intro',x:49,y:18,w:4,h:5,once:true,cond:()=>false,script:'intro_town'},
     {id:'t_back',x:48,y:17,w:6,h:7,once:true,cond:s=>st(s)===13,script:'back_town'},
   ],
 };

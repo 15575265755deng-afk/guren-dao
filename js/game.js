@@ -25,7 +25,9 @@ G.newState = function(){
     hp:999,mp:999,inv:{yao_jinchuang:3,dao_old:1,yi_bu:1},eq:{weapon:'dao_old',armor:'yi_bu',charm:null},gold:30,f:{},q:{main:0},qd:{},cleared:{},chests:{},trig:{},kills:{},time:0,track:'main'};
 };
 G.recalc = function(){ G.stats=GD.stats(G.s); G.hp=Math.min(G.hp,G.stats.maxhp); G.mp=Math.min(G.mp,G.stats.maxmp); G.st=Math.min(G.st==null?999:G.st,G.stats.maxst); };
-G.newGame = function(){ GD.UI.closeAll(); G.s=G.newState(); G.hp=9999; G.mp=9999; G.st=9999; G.recalc(); G.hp=G.stats.maxhp; G.mp=G.stats.maxmp; G.st=G.stats.maxst; G.enterMap('qingshi',52.5,20.5,true); G.mode='play'; GD.UI.showHUD(true); };
+G.newGame = function(){ GD.UI.closeAll(); G.s=G.newState(); G.hp=9999; G.mp=9999; G.st=9999; G.recalc(); G.hp=G.stats.maxhp; G.mp=G.stats.maxmp; G.st=G.stats.maxst; G.enterMap('qingshi',52.5,20.5,true); G.mode='play'; GD.UI.showHUD(true);
+  /* 20261204d：开局不播过场，直接可走动；只给一行非阻塞提示，跟着右上任务和人物头顶「！」去找人 */
+  GD.UI.toast(GD.UI.isTouch?'左下摇杆移动，点「！」的人交谈。先去镇西顾家找顾晚。':'WASD / 方向键移动，靠近按 E 交谈。先去镇西顾家找顾晚（头顶有「！」）。','quest'); };
 G.enterMap = function(id,tx,ty,noSave){
   if(G._enterLock) return; // 同一次进图不要重入（会把横幅播两遍、清掉刚刷的怪）
   G._enterLock=true;

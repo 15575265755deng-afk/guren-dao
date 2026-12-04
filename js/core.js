@@ -70,8 +70,10 @@ A._flushDecode=function(){
 A.init = function(){
   if(!A.ctx){ try{ A.ctx=new (window.AudioContext||window.webkitAudioContext)(); }catch(e){} }
   if(!A.ctx) return; A._flushDecode();
-  if(!A._sfxKick&&A.loadSfx){ A._sfxKick=true; A.loadSfx(); } /* 20261204c：第一次点击后才下载音效 */
-  const go=()=>{ if(A.bgmWant&&!(A.bgmCur&&A.bgmCur.key===A.bgmWant)&&A._startBgm) A._startBgm(A.bgmWant); };
+  const crit=GD.mapCritical||Promise.resolve(); /* 20261204d：音效与 BGM 等第一张图的必需图下完再下，不抢带宽 */
+  if(!A._sfxKick&&A.loadSfx){ A._sfxKick=true; crit.then(()=>A.loadSfx()); }
+  const go0=()=>{ if(A.bgmWant&&!(A.bgmCur&&A.bgmCur.key===A.bgmWant)&&A._startBgm) A._startBgm(A.bgmWant); };
+  const go=()=>crit.then(go0);
   if(A.ctx.state!=='running'&&A.ctx.resume){ A.ctx.resume().then(()=>{ A._log&&A._log('unlock',{state:A.ctx.state}); go(); }).catch(()=>{}); } else go();
 };
 A.loadSfx = async function(){

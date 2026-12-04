@@ -742,7 +742,7 @@ G.render = function(ctx,dt){
     } else GD.drawProp(c,{kind:'gate'},g.x*T,by); };
     list.push({y:by,draw:()=>paint(ctx),occlude:paint}); }
   for(const f of (G.map.fences||[])){ const fx=f.i*T; if(!vis(fx,f.F,100)) continue; const paint=c=>GD.drawFence(c,f); list.push({y:f.F,draw:()=>paint(ctx),occlude:paint}); }
-  for(const n of G.npcs){ const body=()=>{ GD.drawActor(ctx,n.look,n.anim||'idle',n.dir||0,n.at+t,n.px,n.py,{ref:n}); if(G.npcMark(n)){ ctx.fillStyle='#ffd25a'; ctx.font='bold 20px serif'; ctx.textAlign='center'; ctx.fillText('！',n.px,n.py-58+Math.sin(t*4)*3);} };
+  for(const n of G.npcs){ const body=()=>{ if(G.npcMark(n)){ const k=0.5+0.5*Math.sin(t*3.2); ctx.save(); ctx.globalAlpha=0.45+0.35*k; ctx.strokeStyle='#ffd25a'; ctx.lineWidth=2; ctx.beginPath(); ctx.ellipse(n.px,n.py+1,15+3*k,6+1.2*k,0,0,Math.PI*2); ctx.stroke(); ctx.restore(); } GD.drawActor(ctx,n.look,n.anim||'idle',n.dir||0,n.at+t,n.px,n.py,{ref:n}); if(G.npcMark(n)){ ctx.fillStyle='#ffd25a'; ctx.font='bold 20px serif'; ctx.textAlign='center'; ctx.fillText('！',n.px,n.py-58+Math.sin(t*4)*3);} };
     const occlude=c=>GD.drawActor(c,n.look,n.anim||'idle',n.dir||0,n.at+t,n.px,n.py,{ref:n,flash:0});
     list.push({y:n.py,ax:n.px,ay:n.py,body,occlude,draw:()=>{ actorShadow(ctx,n.look,n.px,n.py,{ref:n,anim:n.anim||'idle',dir:n.dir||0,t:n.at+t}); body(); }}); }
   for(const e of G.enemies){ const L=GD.LOOKS[e.D.look], vm=Math.max(80,(L&&(L.fy||L.fh))||80); if(!vis(e.x,e.y,vm)) continue;

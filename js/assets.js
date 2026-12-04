@@ -120,7 +120,7 @@ GD.VOL2={shadow:true,light:true,sort:true,scale:true,flash:true};
 GD.RELIT={heiyi:1,douzi:1,guwan:1,laozhou:1,player:1,daoba:1,qin:1,laisan:1,sunpo:1,laohan:1,qian:1,amu:1,yabo:1,xiaolian:1,huolang:1,captive:1,villager:1,yamen:1,dipi:1,zeidao:1,zeigong:1,zeidun:1,shuigui:1,leijiu:1,kuilei:1,lang:1,qin_boss:1,liu:1};
 GD.RELIT_K={};
 GD.HITFLASH={a:0.16,dur:0.08,rad:0.36,edgeA:0.32}; // 局部暖白；亮边更短更淡，避免整圈描边贴纸 // 受击闪：加性透明度 / 可见时长(秒) / 局部半径(帧高比) // 单个 look 的 relitK 覆盖（默认用 GD.LIGHTING_CHAR.relitK） // 美术三第一批重绘（art/prod/sprites/relit/），自带明暗
-GD.ASSET_V='20261204c'; // 同名文件更新后破缓存（含刚拉齐响度的 BGM）
+GD.ASSET_V='20261204d'; // 同名文件更新后破缓存（含刚拉齐响度的 BGM）
 GD.assetUrl=function(src){ if(!src) return src; return src+(src.indexOf('?')>=0?'&':'?')+'v='+GD.ASSET_V; };
 function load(key,src){
   if(IMG[key]) return Promise.resolve(); /* 标题页已先载的不重复下载 */
@@ -129,10 +129,42 @@ function load(key,src){
 
 // 20261204c：标题页只需背景图（logo 在 skin.css 里隐藏，也一并先载以免点开后才出），其余素材在标题显示后后台加载
 GD.loadTitleAssets = function(){ const U=GD.MANIFEST.ui; return Promise.all(['title_bg','logo'].filter(k=>U[k]).map(k=>load('ui_'+k,U[k]))); };
+// 20261204d：素材优先级加载池（并发 8，常见 Promise 池/优先队列做法）。
+// 全部素材都排进队列在后台下；GD.ensureMap(id) 把某张地图必需的素材提到队首并等它们下完。
+const Q=GD._imgQ={jobs:{},pending:[],active:0,N:8,kick:false};
+function qPump(){ Q.kick=false;
+  while(Q.active<Q.N && Q.pending.length){
+    let bi=0; for(let i=1;i<Q.pending.length;i++) if(Q.pending[i].prio>Q.pending[bi].prio) bi=i;
+    const j=Q.pending.splice(bi,1)[0]; Q.active++;
+    const im=new Image(); const fin=ok=>{ if(ok) IMG[j.key]=im; else if(!j.opt) MISSING[j.key]=j.src; j.done=true; Q.active--; j.res(); qPump(); };
+    im.onload=()=>fin(true); im.onerror=()=>fin(false); im.src=GD.assetUrl(j.src);
+  } }
+function qAdd(key,src,opt){
+  if(IMG[key]) return Promise.resolve(); let j=Q.jobs[key]; if(j) return j.p;
+  j={key,src,opt:!!opt,prio:0}; j.p=new Promise(r=>{j.res=r;}); Q.jobs[key]=j; Q.pending.push(j);
+  if(!Q.kick){ Q.kick=true; Promise.resolve().then(qPump); } return j.p; }
+GD.bumpKeys=function(keys,prio){ const ps=[]; for(const k of keys){ const j=Q.jobs[k]; if(!j) continue; if(!j.done) j.prio=Math.max(j.prio,prio||10); ps.push(j.p); } qPump(); return Promise.all(ps); };
+// 某张地图要画出来必须有的图：本图道具/贴花/NPC/本图敌人 + 全局（主角、地砖、特效、图标、立绘），按地图实际搭建结果算，不手写清单
+const NEED={};
+GD.mapNeedKeys=function(id){
+  if(NEED[id]) return NEED[id];
+  const k=new Set(['spr_player','tileset','tileset_var','tile_ci_brick_big','tile_luoye_big','tile9_strip','chest','node_cao','node_kuang','ui_title_bg','ui_logo']);
+  for(const key in Q.jobs){ if(/^(fx_|ico_|prop_fence_|prop_stall_blue|prop_banner_)/.test(key)) k.add(key); }
+  try{ const D=GD.MAPS[id], M=GD.buildMap(id);
+    for(const pr of (M.props||[])){ if(pr.img) k.add('prop_'+pr.img); if(pr.kind) k.add('prop_'+pr.kind); }
+    for(const d of (M.decals||[])) if(d.kind) k.add('decal_'+d.kind);
+    for(const n of (D.npcs||[])) k.add('spr_'+(n.look||n.id));
+    for(const g of (D.spawns||[])) for(const e of g.list){ const E=GD.ENEMIES[e[0]]; if(E) k.add('spr_'+(E.look||e[0])); }
+  }catch(e){ for(const key in Q.jobs) k.add(key); }
+  return NEED[id]=[...k];
+};
+GD.mapReady=function(id){ return GD.mapNeedKeys(id).every(k=>!Q.jobs[k]||Q.jobs[k].done); };
+GD.ensureMap=function(id,prio){ return GD.bumpKeys(GD.mapNeedKeys(id),prio||10); };
 GD.loadAssets = async function(){
   const jobs=[];
+  const load=(key,src)=>qAdd(key,src,false);
   // 可选素材：缺图不计入占位，绘制时回退
-  const loadOpt=(key,src)=>new Promise(res=>{ const im=new Image(); im.onload=()=>{IMG[key]=im;res();}; im.onerror=()=>res(); im.src=GD.assetUrl(src); });
+  const loadOpt=(key,src)=>qAdd(key,src,true);
   { const PF=GD.PLAYER_FRAMES; if(PF&&PF.on){ GD.buildPlayerAtkMaps(); const nfr=(PF.anims.walk&&PF.anims.walk[0])||6; Object.assign(GD.LOOKS.player,{anims:PF.anims,walkBob:PF.walkBob,breath:PF.breath,codeAtk:PF.codeAtk,hurtBack:PF.hurtBack,stridePx:PF.stepPx?2*PF.stepPx/nfr:undefined}); delete GD.LOOKS.player._set; } }
   for(const id in GD.LOOKS) jobs.push(load('spr_'+id,(id==='player'&&GD.PLAYER_FRAMES&&GD.PLAYER_FRAMES.on)?GD.PLAYER_FRAMES.file:'assets/sprites/'+id+'.png'));
   const PROP_OPT={clothes:1,incense:1,banner:1,awning:1,lion:1,branch:1,jiutan_pile:1,biandan_broken:1,caoxi_torn:1,jiuqi_pole:1,bulian_tea:1,lankuang_crate:1,gate_v:1};
@@ -160,6 +192,8 @@ GD.loadAssets = async function(){
   for(const id in (GD.SKILLS||{})) jobs.push(load('ico_sk_'+id,'assets/icons/skill_'+id+'.png'));
   for(const k in GD.EXTRA_IMG) jobs.push(load(k,GD.EXTRA_IMG[k]));
   for(const k in GD.MANIFEST.ui) jobs.push(load('ui_'+k,GD.MANIFEST.ui[k]));
+  // 第一张图（青石镇）先下，其次官道；其余（后面关卡、结局图等）排在后面
+  GD.mapCritical=GD.ensureMap('qingshi',20); GD.ensureMap('guandao',5);
   await Promise.all(jobs);
   /* 20261204c：音效不再在启动时预载，改为第一次点击（A.init）后后台加载 */
   GD.placeholderCount = Object.keys(MISSING).length;
@@ -576,7 +610,7 @@ GD.renderTile = function(ctx,id,x,y,rng,nb){
 // ---------------- 立绘/图标占位 ----------------
 GD.portraitHTML = function(id){
   const P=(GD.PORTRAITS||{})[id]; if(!P) return '';
-  if(IMG['por_'+id]) return '<img class="por-img" src="assets/portraits/'+id+'.png" alt="">';
+  if(IMG['por_'+id]||(GD._lazyPor&&!MISSING['por_'+id])) return '<img class="por-img" src="assets/portraits/'+id+'.png" alt="">';
   return '<div class="por-ph" style="--c:'+(P.color||'#555')+'"><span>'+P.name.slice(-1)+'</span><i>临时立绘</i></div>';
 };
 GD.iconHTML = function(id,isSkill){
