@@ -121,8 +121,9 @@ const IMG = GD.IMG = {}; const MISSING = GD.MISSING = {};
 GD.VOL2={shadow:true,light:true,sort:true,scale:true,flash:true};
 GD.RELIT={heiyi:1,douzi:1,guwan:1,laozhou:1,player:1,daoba:1,qin:1,laisan:1,sunpo:1,laohan:1,qian:1,amu:1,yabo:1,xiaolian:1,huolang:1,captive:1,villager:1,yamen:1,dipi:1,zeidao:1,zeigong:1,zeidun:1,shuigui:1,leijiu:1,kuilei:1,lang:1,qin_boss:1,liu:1};
 GD.RELIT_K={};
+GD.snapW=v=>{ const q=GD._q||1; return Math.round(v*q)/q; };
 GD.HITFLASH={a:0.16,dur:0.08,rad:0.36,edgeA:0.32}; // 局部暖白；亮边更短更淡，避免整圈描边贴纸 // 受击闪：加性透明度 / 可见时长(秒) / 局部半径(帧高比) // 单个 look 的 relitK 覆盖（默认用 GD.LIGHTING_CHAR.relitK） // 美术三第一批重绘（art/prod/sprites/relit/），自带明暗
-GD.ASSET_V='20261204e'; // 同名文件更新后破缓存（含刚拉齐响度的 BGM）
+GD.ASSET_V='20261204f'; // 同名文件更新后破缓存（含刚拉齐响度的 BGM）
 GD.assetUrl=function(src){ if(!src) return src; return src+(src.indexOf('?')>=0?'&':'?')+'v='+GD.ASSET_V; };
 function load(key,src){
   if(IMG[key]) return Promise.resolve(); /* 标题页已先载的不重复下载 */
@@ -273,7 +274,7 @@ GD.drawActor = function(ctx,lookId,anim,dir,t,x,y,o){
     const ax=look.fx!=null?look.fx:look.fw/2, ay=look.fy!=null?look.fy:look.fh-8;
     const sc=(GD.VOL2&&GD.VOL2.scale)?(look.scale||1):(look.scaleOld||1);
     ctx.save(); ctx.imageSmoothingEnabled=false; // 角色禁止平滑采样
-    ctx.translate(Math.round(x),Math.round(y));
+    ctx.translate(GD.snapW(x),GD.snapW(y)); // 20261204f：角色按设备像素对齐（与镜头同一网格），走动时不再和地面相对抖 1 像素
     if(mem&&BM.on){ const b=bodyOffset(look,anim,f,dir,t,o,mem); if(b.ox||b.oy) ctx.translate(Math.round(b.ox),Math.round(b.oy)); if(b.sx!==1||b.sy!==1) ctx.scale(b.sx,b.sy); } // 身体起伏/蓄力/受击后仰（只动本体，不动脚影）
     if(sc!==1) ctx.scale(sc,sc);
     const dx=-ax, dy=-ay;

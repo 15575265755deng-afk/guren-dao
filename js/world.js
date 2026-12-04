@@ -320,6 +320,7 @@ GD.moveActor = function(M,a,dx,dy){
         const nx=a.x+ox, ny=a.y+oy;
         if(!tryAxis(nx,ny)) continue;
         const pref=(dx?ox*Math.sign(dx):0)+(dy?oy*Math.sign(dy):0);
+        if(!trapped && pref<=0) continue; // 20261204f：贴地图边推不动时，只接受朝输入方向前进的挪位；否则会上下各挪 4px 来回抖
         const d=ox*ox+oy*oy - pref*8;
         if(d<bd){ bd=d; best=[nx,ny]; }
       }

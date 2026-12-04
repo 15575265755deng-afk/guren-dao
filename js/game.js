@@ -237,7 +237,7 @@ G.sceneTick = function(dt){
     else if(a.k==='fade'){ a.t+=dt; const k=Math.min(1,a.t/a.dur); G.fadeA=U.lerp(a.from,a.to,k); if(k>=1) a.done=true; }
   }
   if(!sc.acts.some(a=>a.k==='cam')){ // 镜头：定住目标或跟主角（触屏走 camFollow，不把人送到按键下）
-    const g=G.camHold?camGoal(G.camHold):camGoal({actor:G.p}); G.cam.x+=(g.x-G.cam.x)*Math.min(1,dt*6); G.cam.y+=(g.y-G.cam.y)*Math.min(1,dt*6); G.clampCam(); }
+    const g=G.camHold?camGoal(G.camHold):camGoal({actor:G.p}); const ka=1-Math.exp(-6*dt); G.cam.x+=(g.x-G.cam.x)*ka; G.cam.y+=(g.y-G.cam.y)*ka; G.clampCam(); G._camV={x:0,y:0}; G._camLP={x:G.p.x,y:G.p.y}; }
   sc.acts=sc.acts.filter(a=>!a.done);
   if(sc.block&&sc.block.done){ sc.block=null; if(G.mode==='scene'){ G.mode='dialog'; G.step(); } }
 };
@@ -402,50 +402,23 @@ G.inFightCam=function(){
 // 触屏开阔带（舞台逻辑 960×540）：避开左下摇杆 [60,360,120,120] 与右下触控键并集 [652,356,284,170]。
 const TOUCH_L=200, TOUCH_R=640, TOUCH_YMIN=160, TOUCH_YMAX=416;
 // 非战斗 / 开场跟角色：把焦点放进开阔带。地图边缘允许镜头越界，不要只把人对齐屏幕中心。
+// 20261204f：非战斗跟随锚点——主角脚底放在「居中偏下」：桌面 (480,300)，手机放在左右触控键之间的开阔列中线 (420,300)。
+// 不再按附近 NPC 推镜头（04b/04e 的规则会让走直路时镜头上下来回跳 70 世界像素）；NPC 头压热键栏改由渲染端淡出处理。
+// 镜头参数集中在 GD.CAM 一处（之后接入战斗策划的镜头方案，例如脚底 58% 屏高，只改这里）。
+// footY/fightFootY 为屏高比例（540 高时 0.556→y=300、0.593→y=320）；xDesk 为屏宽比例；手机横向锚点固定在触控开阔列中线。
+GD.CAM=Object.assign({footY:300/540, fightFootY:320/540, xDesk:0.5, xTouch:(TOUCH_L+TOUCH_R)/2/GD.W,
+  look:0.24, lookFight:0.12, lookMaxX:52, lookMaxY:30, lookUp:0.35, lookRel:0.15,
+  smooth:[0.16,0.20], smoothFight:[0.20,0.26], deadzone:1.5, maxV:1600, blendIn:0.6, blendOut:0.9, pixHys:0.85}, GD.CAM||{});
 G.camFollow = function(fx,fy){
-  const Z=G.zoom||GD.ZOOM, vw=G.vw(), vh=G.vh();
-  let camx=fx-vw/2, camy=fy-vh/2-10;
-  if(GD.UI&&GD.UI.isTouch){
-    camx=fx-(TOUCH_L+TOUCH_R)/2/Z;
-    camx=U.clamp(camx, fx-TOUCH_R/Z, fx-TOUCH_L/Z);
-    camy=U.clamp(camy, fy-TOUCH_YMAX/Z, fy-TOUCH_YMIN/Z);
-  } else if(G.npcs){
-    /* 20261204e 桌面非战斗：保证任何位置 NPC 头（含斗笠、「！」）都不落进底部武学/药格（舞台 x 358–607，y 488–537）。
-       每个与热键栏横向重叠的 NPC 给出一段「禁区」镜头 y（头顶在栏顶之下、又没完全出画）；在玩家可见范围内挑离默认最近、且不落禁区的 y。
-       热键栏横向只占中间一段，NPC 不在那段就不管。 */
-    { /* 04b 旧规则原样保留（附近 NPC 头抬到 464 之上，取景与之前一致），下面再做严格校验 */
-      for(const n of G.npcs){ if(!n||n.hide) continue; const nx=n.px!=null?n.px:(n.x*32), ny=n.py!=null?n.py:(n.y*32);
-        if(Math.hypot(nx-fx,ny-fy)>300) continue; const need=ny-((GD.SPR_H(n)||48)+30)-464/Z; if(need>camy) camy=need; }
-      camy=Math.min(camy, fy-140/Z); }
-    const barTop=476, barL=350, barR=615, vhS=GD.H/Z;
-    const lo=fy-(barTop-8)/Z, hi=fy-140/Z; /* 玩家脚在栏顶之上，头不出上沿 */
-    const bad=[];
-    for(const n of G.npcs){
-      if(!n||n.hide) continue;
-      const nx=n.px!=null?n.px:(n.x*32), ny=n.py!=null?n.py:(n.y*32);
-      if(Math.hypot(nx-fx,ny-fy)>300) continue; /* 只管附近的 NPC（与旧规则同范围），远处的由渲染端淡出兜底 */
-      const sxL=(nx-22-camx)*Z, sxR=(nx+22-camx)*Z; if(sxR<barL||sxL>barR) continue;
-      const hy=ny-((GD.SPR_H(n)||48)+30); /* 斗笠/帽檐/「！」超出 SPR_H */
-      bad.push([hy-vhS, hy-barTop/Z+0.5]); /* camy 落在 (a,b] 时头在栏内 */
-    }
-    const ok=y=>bad.every(([a,b])=>!(y>a&&y<=b));
-    // 先按旧规则往下推镜头（NPC 往上走出栏）；推不动（玩家会被顶出上沿）才改为往上抬，让 NPC 整个出下沿
-    let best=Math.min(Math.max(camy,lo),hi);
-    if(!ok(best)){
-      let up=best; for(let k=0;k<8&&!ok(up);k++){ for(const [a,b] of bad) if(up>a&&up<=b) up=b+0.01; }
-      if(ok(up)&&up<=hi) best=up;
-      else { let dn=best; for(let k=0;k<8&&!ok(dn);k++){ for(const [a,b] of bad) if(dn>a&&dn<=b) dn=a; } if(ok(dn)&&dn>=lo) best=dn; }
-    }
-    camy=best;
-  }
-  return {x:camx,y:camy};
+  const Z=G.zoom||GD.ZOOM, touch=!!(GD.UI&&GD.UI.isTouch);
+  const C=GD.CAM; return {x:fx-(touch?C.xTouch:C.xDesk)*GD.W/Z, y:fy-C.footY*GD.H/Z};
 };
 // 战斗安全带：无首领时上沿仍 64。有首领后血条跟头，上沿改为「头顶 + 条高 + 8」，免得把条和名字顶出画面。
 // 桌面下沿 484（武学格顶约 492）。手机下沿 424，横向开阔带 x∈[200,640]。
-G.camFocus = function(){
+G.camFocus = function(forceFight){
   const p=G.p, Z=G.zoom||GD.ZOOM, vw=G.vw(), vh=G.vh();
   const touch=!!(GD.UI&&GD.UI.isTouch);
-  const fight=G.inFightCam();
+  const fight=forceFight||G.inFightCam();
   const ba=G.bossActive&&!G.bossActive.dead?G.bossActive:null;
   const bb=document.getElementById('bossbar');
   const barH=(ba&&bb&&!bb.classList.contains('hidden')&&bb.offsetHeight)||32;
@@ -464,7 +437,7 @@ G.camFocus = function(){
       let ox=(cx-p.x)*0.35, oy=(cy-p.y)*0.35;
       ox=U.clamp(ox,-100,100); oy=U.clamp(oy,-60,60);
       parts.push({x:p.x+ox,y:p.y+oy,kind:'player'});
-      let camx=p.x+ox-vw/2, camy=p.y+oy-vh/2;
+      let camx=p.x+ox-vw/2, camy=p.y+oy-GD.CAM.fightFootY*GD.H/Z; // 20261204f：战斗时主角放得比平时更偏下（脚底约 y=320），前方/上方多留视野
       if(touch) camx=laneX(p, [p, {x:p.x+ox}], Z, vw);
       return {x:camx, y:camy};
     }
@@ -491,30 +464,52 @@ function laneX(p, parts, Z, vw){
   if(lo<=hi) camx=U.clamp(camx, lo, hi);
   return camx;
 }
+// 20261204f：镜头 = 临界阻尼弹簧（SmoothDamp，与帧率无关）跟随「锚点 + 速度前瞻」；战斗取景与跟随按 fightBlend 平滑混合；
+// 目标点先按地图边界夹好再追，所以到边缘是缓停而不是撞停；小死区只吃掉原地小抖动。
+function smoothDamp(cur,tgt,vel,st,maxV,dt){ st=Math.max(1e-4,st); const om=2/st, x=om*dt, ex=1/(1+x+0.48*x*x+0.235*x*x*x);
+  let ch=cur-tgt; const mc=maxV*st; ch=U.clamp(ch,-mc,mc); const t2=cur-ch; const tmp=(vel+om*ch)*dt; let nv=(vel-om*tmp)*ex; let out=t2+(ch+tmp)*ex;
+  if((tgt-cur>0)===(out>tgt)){ out=tgt; nv=(out-tgt)/dt; } return [out,nv]; }
+G.camBounds = function(){ const vw=G.vw(), vh=G.vh(); let minx=0, maxx=Math.max(0,G.map.pw-vw), miny=0, maxy=Math.max(0,G.map.ph-vh);
+  if(GD.UI&&GD.UI.isTouch){ const Z=G.zoom||GD.ZOOM; minx=0; maxx=Math.max(0, G.map.pw-vw); miny=-TOUCH_YMAX/Z; maxy=Math.max(miny, G.map.ph-TOUCH_YMIN/Z); }
+  return {minx,maxx,miny,maxy}; };
+G.camTarget = function(dt){
+  const p=G.p, fight=G.inFightCam();
+  // 速度前瞻：用主角实际位移估速度（瞬移/换图时清零），再低通，方向突变时不甩头
+  const lp=G._camLP; let vx=0, vy=0;
+  if(lp&&dt>0){ vx=(p.x-lp.x)/dt; vy=(p.y-lp.y)/dt; if(Math.hypot(vx,vy)>900){ vx=0; vy=0; } }
+  G._camLP={x:p.x,y:p.y};
+  const C=GD.CAM, LK=fight?C.lookFight:C.look, kx=U.clamp(vx*LK,-C.lookMaxX,C.lookMaxX), ky=U.clamp(vy*LK,-C.lookMaxY,C.lookMaxY);
+  const L=G._camLook||(G._camLook={x:0,y:0}), up=C.lookUp, rel=C.lookRel; // 前瞻：起步慢慢放出去，停步/折返快速收回（否则镜头追上前瞻点后会冲过头再退回）
+  const ax_=1-Math.exp(-dt/((Math.abs(kx)<Math.abs(L.x)||kx*L.x<0)?rel:up)), ay_=1-Math.exp(-dt/((Math.abs(ky)<Math.abs(L.y)||ky*L.y<0)?rel:up)); L.x+=(kx-L.x)*ax_; L.y+=(ky-L.y)*ay_;
+  G.fightBlend=U.clamp((G.fightBlend||0)+(fight?dt/C.blendIn:-dt/C.blendOut),0,1);
+  const fb=G.fightBlend*G.fightBlend*(3-2*G.fightBlend);
+  const f=G.camFollow(p.x+L.x,p.y+L.y);
+  let tx=f.x, ty=f.y;
+  if(fb>0){ const c=G.camFocus(true); tx+= (c.x+L.x-tx)*fb; ty+=(c.y-ty)*fb; }
+  const B=G.camBounds(); return {x:U.clamp(tx,B.minx,B.maxx), y:U.clamp(ty,B.miny,B.maxy)};
+};
 G.stepCam=function(dt){
-  const t=G.camFocus();
-  const fight=G.inFightCam();
-  G.fightBlend=U.clamp((G.fightBlend||0)+(fight?dt/0.5:-dt/1.0),0,1);
-  const kBase=6, kx=6+(fight?1:0)*G.fightBlend, ky=6-(fight?1:0)*G.fightBlend;
-  let dx=t.x-G.cam.x, dy=t.y-G.cam.y;
-  if(fight && Math.abs(dx)<4) dx=0; if(fight && Math.abs(dy)<6) dy=0;
-  const ax=1-Math.exp(-kx*dt), ay=1-Math.exp(-ky*dt);
-  let mx=dx*ax, my=dy*ay;
-  const cap=400*dt, m=Math.hypot(mx,my); if(m>cap&&m>0){ mx*=cap/m; my*=cap/m; }
-  G.cam.x+=mx; G.cam.y+=my; G.clampCam();
+  if(!(dt>0)) return;
+  const t=G.camTarget(dt), V=G._camV||(G._camV={x:0,y:0}), fight=G.fightBlend>0.5;
+  const B0=G.camBounds(); let dx=t.x-G.cam.x, dy=t.y-G.cam.y; const dzx=(t.x<=B0.minx||t.x>=B0.maxx)?0:GD.CAM.deadzone, dzy=(t.y<=B0.miny||t.y>=B0.maxy)?0:GD.CAM.deadzone; // 小死区（世界像素）：只吃掉站定时的细碎抖动；贴地图边时不留死区
+  const sx=Math.abs(dx)<=dzx?G.cam.x:t.x-Math.sign(dx)*dzx, sy=Math.abs(dy)<=dzy?G.cam.y:t.y-Math.sign(dy)*dzy;
+  const C=GD.CAM, st=fight?C.smoothFight:C.smooth;
+  let r=smoothDamp(G.cam.x,sx,V.x,st[0],C.maxV,dt); G.cam.x=r[0]; V.x=r[1];
+  r=smoothDamp(G.cam.y,sy,V.y,st[1],C.maxV,dt); G.cam.y=r[0]; V.y=r[1];
+  const B=G.camBounds(); const cx=U.clamp(G.cam.x,B.minx,B.maxx), cy=U.clamp(G.cam.y,B.miny,B.maxy); if(cx!==G.cam.x) V.x=0; if(cy!==G.cam.y) V.y=0; G.cam.x=cx; G.cam.y=cy;
 };
-G.clampCam = function(){
-  const vw=G.vw(), vh=G.vh();
-  let minx=0, maxx=Math.max(0,G.map.pw-vw), miny=0, maxy=Math.max(0,G.map.ph-vh);
-  if(GD.UI&&GD.UI.isTouch){
-    const Z=G.zoom||GD.ZOOM;
-    // 允许镜头越出地图，好把靠边的角色仍放进开阔带
-    // 横向不再越出地图：宽屏手机上越界会露出地图外的黑虚空（青石镇东口最明显）。纵向保留原来的开阔带越界。
-    minx=0; maxx=Math.max(0, G.map.pw-vw);
-    miny=-TOUCH_YMAX/Z; maxy=Math.max(miny, G.map.ph-TOUCH_YMIN/Z);
-  }
-  G.cam.x=U.clamp(G.cam.x,minx,maxx); G.cam.y=U.clamp(G.cam.y,miny,maxy);
-};
-G.snapCam = function(){ const t=G.camFocus(); G.cam.x=t.x; G.cam.y=t.y; G.clampCam(); };
+// 20261204f：镜头按设备像素取整。跟随主角时以主角的设备像素位置为基准，主角屏幕偏移带滞回（超出 0.85 设备像素才换格）：
+// 镜头和主角速度接近时，偏移在 x.5 附近来回跨，单纯四舍五入会让主角相对地面 1 像素来回闪。
+G.camPix = function(q){
+  let cx=Math.round(G.cam.x*q)/q, cy=Math.round(G.cam.y*q)/q;
+  if(G.p&&G.mode!=='scene'&&!G.camHold){ const px=Math.round(G.p.x*q)/q, py=Math.round(G.p.y*q)/q;
+    const ox=(px-G.cam.x)*q, oy=(py-G.cam.y)*q, H=G._camPixH||(G._camPixH={x:Math.round(ox),y:Math.round(oy),q});
+    if(H.q!==q){ H.x=Math.round(ox); H.y=Math.round(oy); H.q=q; }
+    const hz=GD.CAM.pixHys; if(Math.abs(ox-H.x)>hz) H.x=Math.round(ox); if(Math.abs(oy-H.y)>hz) H.y=Math.round(oy);
+    cx=px-H.x/q; cy=py-H.y/q;
+    const B=G.camBounds(); cx=U.clamp(cx,Math.ceil(B.minx*q)/q,Math.floor(B.maxx*q)/q); cy=U.clamp(cy,Math.ceil(B.miny*q)/q,Math.floor(B.maxy*q)/q); } // 滞回不越出地图边界（不露黑边）
+  return {x:cx,y:cy}; };
+G.clampCam = function(){ const B=G.camBounds(); G.cam.x=U.clamp(G.cam.x,B.minx,B.maxx); G.cam.y=U.clamp(G.cam.y,B.miny,B.maxy); };
+G.snapCam = function(){ const t=G.camFocus(); G.cam.x=t.x; G.cam.y=t.y; G.clampCam(); G._camV={x:0,y:0}; G._camLook={x:0,y:0}; G._camPixH=null; G._camLP=G.p?{x:G.p.x,y:G.p.y}:null; G.fightBlend=G.inFightCam&&G.inFightCam()?1:0; };
 GD.T=T;
 })();

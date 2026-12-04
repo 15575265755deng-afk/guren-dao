@@ -529,13 +529,13 @@ function actorShadowV3(ctx,lookId,x,y,o){
   const cS=-sx*len, dS=sy>=0?-Math.max(C.silMinFlat,sy*len):Math.max(C.silMinFlat,-sy*len);
   const ax=look.fx!=null?look.fx:look.fw/2, ay=look.fy!=null?look.fy:look.fh-8;
   if(sil){ ctx.save(); ctx.imageSmoothingEnabled=false; ctx.globalAlpha=a;
-    ctx.translate(Math.round(x),Math.round(y)); ctx.transform(sc,0,sc*cS,sc*dS,0,0); ctx.drawImage(sil,-ax,-ay); ctx.restore();
-    if(I>0.14&&!o.noPost) (G._shQ||(G._shQ=[])).push({sil,x:Math.round(x),y:Math.round(y),sc,cS,dS,ax,ay,a:Math.min(0.32,a*0.45*Math.min(1,I*1.4)),fy:Math.round(y),k:G._drawK}); }
+    ctx.translate(GD.snapW(x),GD.snapW(y)); ctx.transform(sc,0,sc*cS,sc*dS,0,0); ctx.drawImage(sil,-ax,-ay); ctx.restore();
+    if(I>0.14&&!o.noPost) (G._shQ||(G._shQ=[])).push({sil,x:GD.snapW(x),y:GD.snapW(y),sc,cS,dS,ax,ay,a:Math.min(0.32,a*0.45*Math.min(1,I*1.4)),fy:GD.snapW(y),k:G._drawK}); }
   // 接触影：宽≈身宽×0.6、高=宽×0.45，3 档量化（内深外浅），中心贴脚底
   const cw=Math.max(4,bw*0.40), ch=cw*0.42, ca=Math.min(0.52,C.contactA*0.85*aMul*(1+0.12*I));
   ctx.save(); ctx.fillStyle='#12131c';
-  for(const [k,al] of [[1,0.28],[0.72,0.42],[0.46,0.62]]){ ctx.globalAlpha=Math.min(1,ca*al); ctx.beginPath(); ctx.ellipse(Math.round(x)+sx*0.5,Math.round(y)+1,cw*k,ch*k,0,0,7); ctx.fill(); }
-  if(!o.noPost) (G._shQ||(G._shQ=[])).push({ell:true,x:Math.round(x)+sx*0.5,y:Math.round(y)+1,cw,ch,a:C.contactPostA*aMul,fy:Math.round(y),k:G._drawK}); // 光照后再压接触芯，但按脚 y 与前景互斥
+  for(const [k,al] of [[1,0.28],[0.72,0.42],[0.46,0.62]]){ ctx.globalAlpha=Math.min(1,ca*al); ctx.beginPath(); ctx.ellipse(GD.snapW(x)+sx*0.5,GD.snapW(y)+1,cw*k,ch*k,0,0,7); ctx.fill(); }
+  if(!o.noPost) (G._shQ||(G._shQ=[])).push({ell:true,x:GD.snapW(x)+sx*0.5,y:GD.snapW(y)+1,cw,ch,a:C.contactPostA*aMul,fy:GD.snapW(y),k:G._drawK}); // 光照后再压接触芯，但按脚 y 与前景互斥
   ctx.restore();
 }
 function actorShadow(ctx,lookId,x,y,o){
@@ -764,14 +764,14 @@ GD.paintCharLit = function(ctx,img,sx,sy,sw,sh,dx,dy,dw,dh,wx,wy,lookId){
 };
 
 G.render = function(ctx,dt){
-  const Z=G.zoom, R=GD.R||1;
+  const Z=G.zoom, R=GD.R||1; GD._q=Z*R;
   { const C=GD.LIGHTING_CHAR, o=C.off; C.off=false; G._litStamp=JSON.stringify(C)+'|'+(GD.SOFTCHAR?1:0)+'|'+JSON.stringify(GD.RELIT_K||{}); C.off=o; }
   ctx.setTransform(R,0,0,R,0,0); ctx.imageSmoothingEnabled=false;
   ctx.fillStyle='#070e18'; ctx.fillRect(0,0,GD.W,GD.H);
   if(!G.map) return;
   if(!G.map._lights) G.map._lights=buildLights(G.map);
   const q=Z*R, VW=GD.W/Z, VH=GD.H/Z; // 镜头吸附到设备像素，避免走动时地面缝隙闪烁
-  let cx=Math.round(G.cam.x*q)/q, cy=Math.round(G.cam.y*q)/q;
+  let cx, cy; { const c=G.camPix(q); cx=c.x; cy=c.y; } // 20261204f：镜头取整见 G.camPix（以主角为基准 + 滞回，防 1 像素来回闪）
   if(G.shakeA>0&&G.shakeT>0){ const k=(G.shakeDur?G.shakeT/G.shakeDur:1), amp=G.shakeA*k*(0.35+0.65*k), tt=G.rt.frame; /* 借鉴 game-feel 的 Trauma：幅度随余量平方衰减 + 平滑噪声，不再每帧乱跳 */ cx+=Math.round((Math.sin(tt*1.7+0.3)*0.6+Math.sin(tt*2.9+1.1)*0.4)*amp)/Z; cy+=Math.round((Math.sin(tt*2.3+2.0)*0.6+Math.sin(tt*3.7+0.7)*0.4)*amp)/Z; }
   G._cx=cx; G._cy=cy;
   const world=()=>{ ctx.setTransform(R*Z,0,0,R*Z,-cx*R*Z,-cy*R*Z); };
