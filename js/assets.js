@@ -30,6 +30,8 @@ GD.animFrame = function(look,anim,t,p){ // 返回当前帧序号
   return Math.floor(t*fps)%n;
 };
 
+// 20261204e：沈砚像素定稿 v7b 已挂：player_frames.png = player_px_v7b.png（768×3840，md5 34700b7c，on=true 正式路径，一帧不丢）；
+// player.png = player_px_v7b_sheet.png（576×3840，md5 a12be6be，仅 on=false 兜底，按 HERO 表 5/6 帧取格）。务必保持 on=true，否则蓄势 110ms/收势 200ms 会被 HERO 表压短。
 // ---- 沈砚新帧（手绘第二版 player_frames_v1.png，art/prod/spec/player_frames_spec.md）：配置化接入，on=false 即回退到 player.png + HERO 表 ----
 // 时长单位秒。普攻 = 蓄力 windup（新加，默认按文档 110/110/120ms）+ 原 ATK_DUR 时间轴（判定 k=0.42、前冲、连击/取消窗口不变）。
 // 出刀判定因此比旧版晚 windup 秒；嫌拖手可把 windup 调小（例如 0.06），帧表会按比例重算，判定仍跟出刀帧对齐。
@@ -120,7 +122,7 @@ GD.VOL2={shadow:true,light:true,sort:true,scale:true,flash:true};
 GD.RELIT={heiyi:1,douzi:1,guwan:1,laozhou:1,player:1,daoba:1,qin:1,laisan:1,sunpo:1,laohan:1,qian:1,amu:1,yabo:1,xiaolian:1,huolang:1,captive:1,villager:1,yamen:1,dipi:1,zeidao:1,zeigong:1,zeidun:1,shuigui:1,leijiu:1,kuilei:1,lang:1,qin_boss:1,liu:1};
 GD.RELIT_K={};
 GD.HITFLASH={a:0.16,dur:0.08,rad:0.36,edgeA:0.32}; // 局部暖白；亮边更短更淡，避免整圈描边贴纸 // 受击闪：加性透明度 / 可见时长(秒) / 局部半径(帧高比) // 单个 look 的 relitK 覆盖（默认用 GD.LIGHTING_CHAR.relitK） // 美术三第一批重绘（art/prod/sprites/relit/），自带明暗
-GD.ASSET_V='20261204d'; // 同名文件更新后破缓存（含刚拉齐响度的 BGM）
+GD.ASSET_V='20261204e'; // 同名文件更新后破缓存（含刚拉齐响度的 BGM）
 GD.assetUrl=function(src){ if(!src) return src; return src+(src.indexOf('?')>=0?'&':'?')+'v='+GD.ASSET_V; };
 function load(key,src){
   if(IMG[key]) return Promise.resolve(); /* 标题页已先载的不重复下载 */

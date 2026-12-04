@@ -148,7 +148,7 @@ G.float = function(x,y,text,color,big){ if(!G.settings.numbers && /^[-\d]/.test(
 
 // ---------- 成长与物品 ----------
 G.addXP = function(n){ const s=G.s; s.xp+=n; let up=false; while(s.xp>=GD.xpNeed(s.lv)){ s.xp-=GD.xpNeed(s.lv); s.lv++; s.pts+=3; s.wpts+=1; up=true; }
-  if(up){ G.recalc(); G.hp=G.stats.maxhp; G.mp=G.stats.maxmp; A.play('level'); GD.UI.toast('等级 '+s.lv+' · 属性 +3 · 武学点 +1','gold'); G.fx.ring(G.p.x,G.p.y-20,60,'#ffd070'); } };
+  if(up){ G.recalc(); G.hp=G.stats.maxhp; G.mp=G.stats.maxmp; A.play('level'); GD.UI.toast('等级 '+s.lv+' · 属性 +3 · 武学点 +1','gold'); GD.UI.toast(GD.UI.isTouch?'有未分配的点数：点右上「囊」，在「武学」页加点':'有未分配的点数：按 B 打开行囊，在「武学」页加点','quest'); G.fx.ring(G.p.x,G.p.y-20,60,'#ffd070'); } };
 G.equipScore = function(id){ const it=GD.ITEMS[id]||{};
   if(it.type==='weapon') return (it.atk||0)*10+(it.crit||0)+(it.spd||0)*0.3;
   if(it.type==='armor') return (it.def||0)*10+(it.st||0)*0.2+(it.hp||0)*0.2+(it.spd||0)*0.2+(it.mp||0)*0.1;
@@ -191,7 +191,7 @@ G.questGoal = id=>{ const st=G.questStage(id); if(!st||!st.goal) return null; re
 G.capCheck = function(){ const s=G.s; if(s.f.cap1&&s.f.cap2&&s.f.cap3&&!s.qd.s_qiu) G.pending.push({t:0.3,script:'cap_done'}); G.refreshNpcs(); };
 
 // ---------- 剧情执行 ----------
-const CMDS={c:1,l:1,g:1,if:1,f:1,give:1,take:1,gold:1,xp:1,q:1,qd:1,skill:1,shop:1,fight:1,map:1,save:1,ending:1,fn:1,end:1,tip:1,heal:1,move:1,wait:1,cam:1,fade:1,face:1};
+const CMDS={c:1,l:1,g:1,if:1,f:1,give:1,take:1,gold:1,xp:1,q:1,qd:1,skill:1,shop:1,fight:1,map:1,save:1,ending:1,fn:1,end:1,tip:1,heal:1,grace:1,move:1,wait:1,cam:1,fade:1,face:1};
 const SCENE_CMDS={move:1,wait:1,cam:1,fade:1,face:1};
 // ---------- 过场演出 ----------
 // ['move',谁,x,y,{speed,nowait}]  谁='player' 或本图 NPC 的 id；x,y 为格坐标；默认等走到再继续，nowait 则边走边往下念
@@ -266,6 +266,7 @@ G.step = function(){
     if(cmd==='skill'){ s.skills[st[1]]=Math.max(1,s.skills[st[1]]||0); A.play('level'); GD.UI.toast('习得武学「'+GD.SKILLS[st[1]].name+'」（'+GD.SKILLS[st[1]].key+'）','gold'); continue; }
     if(cmd==='heal'){ G.hp=G.stats.maxhp; G.mp=G.stats.maxmp; continue; }
     if(cmd==='save'){ G.save('auto',true); continue; }
+    if(cmd==='grace'){ G._graceNext=st[1]||2; continue; } // 20261204e：对白结束后给一段缓冲（敌人按兵不动、玩家无敌），见 endScript
     if(cmd==='fn'){ st[1](s,G); G.recalc(); continue; }
     if(cmd==='tip'){ if(G.settings.hints){ const t=typeof st[1]==='function'?st[1]():st[1]; if(t){ GD.UI.hideDialog(); G.mode='tip'; GD.UI.tip(t,{wait:true,onClose:()=>{ if(G.mode==='tip') G.mode='dialog'; G.step(); }}); return; } } continue; }
     if(cmd==='shop'){ GD.UI.hideDialog(); GD.UI.shop(st[1],()=>{ G.mode='dialog'; G.step(); }); G.mode='menu'; return; }
@@ -277,7 +278,8 @@ G.step = function(){
   G.endScript();
 };
 G.jump = function(lab){ const sc=G.script; const k=sc.steps.findIndex(x=>x[0]==='l'&&x[1]===lab); if(k>=0) sc.i=k+1; };
-G.endScript = function(){ G.sceneFinish(); G.fadeA=0; G.script=null; GD.UI.hideDialog(); G.mode='play'; setTimeout(()=>GD.UI.flushToasts&&GD.UI.flushToasts(),0); G.recalc(); G.refreshSpawns(); G.refreshNpcs(); G.map.refreshGates(G.s); };
+G.endScript = function(){ G.sceneFinish(); G.fadeA=0; G.script=null; GD.UI.hideDialog(); G.mode='play';
+  if(G._graceNext){ const g=G._graceNext; G._graceNext=0; G.graceT=g; if(G.p) G.p.iframe=Math.max(G.p.iframe||0,g); if(G.p) G.float(G.p.x,G.p.y-62,'凝神','#d8c48a'); } setTimeout(()=>GD.UI.flushToasts&&GD.UI.flushToasts(),0); G.recalc(); G.refreshSpawns(); G.refreshNpcs(); G.map.refreshGates(G.s); };
 G.finishGame = function(){ const s=G.s; s.q.main=99; s.f.ended=s.f.end_kill?'kill':'court'; G.save('auto',true); G.mode='ending'; A.playBgm('ending'); GD.UI.ending(s.f.ended); };
 
 // ---------- 存档 ----------
@@ -307,13 +309,20 @@ G.interactables = function(){
   for(const n of G.npcs){
     if(n.id==='laisan' && s.f.laisan_fight && !s.cleared.g_laisan) continue;
     if((n.id==='guwan_bound'||(n.id==='guwan'&&G.map.id==='jiuci')) && s.f.qin_fight) continue;
-    list.push({x:n.px,y:n.py,label:'交谈：'+(n.name||(GD.PORTRAITS[n.id]||GD.PORTRAITS[n.look]||{}).name||''),go:()=>{ n.face=true; G.talkTo(n); },npc:n});
+    list.push({x:n.px,y:n.py,label:'交谈：'+(n.name||(GD.PORTRAITS[n.id]||GD.PORTRAITS[n.look]||{}).name||''),go:()=>{ n.face=true; G.clearOfNpc(n); G.talkTo(n); },npc:n});
   }
   for(const c of (D.chests||[])){ if(s.chests[c.id]) continue; if(c.cond&&!c.cond(s)) continue; list.push({x:c.x*T,y:c.y*T,label:'打开箱子',go:()=>G.openChest(c)}); }
   (D.nodes||[]).forEach((nd,i)=>{ if(G.picked[i]) return; list.push({x:(nd[1]+.5)*T,y:(nd[2]+.5)*T,label:nd[0]==='cao'?'采：止血草':'挖：铁矿石',go:()=>{ G.picked[i]=1; G.giveItem(nd[0],1); }}); });
-  for(const a of (D.acts||[])){ if(a.cond&&!a.cond(s)) continue; list.push({x:a.x*T,y:a.y*T,label:a.label,go:()=>G.runScript(a.script)}); }
+  for(const a of (D.acts||[])){ if(a.cond&&!a.cond(s)) continue; list.push({x:a.x*T,y:a.y*T,label:typeof a.label==='function'?a.label(s):a.label,go:()=>G.runScript(a.script)}); }
   return list;
 };
+// 20261204e：交谈时若玩家和 NPC 贴身重叠（对白里 NPC 盖住玩家半身），先把玩家挪到 NPC 侧边一个空位，再面向对方说话
+G.clearOfNpc = function(n){ const p=G.p, M=G.map; if(!p||!n) return;
+  if(Math.abs(p.x-n.px)>=36||Math.abs(p.y-n.py)>=22) return;
+  const sd=p.x>=n.px?1:-1, r=p.r||11, free=(x,y)=>GD.boxFree?GD.boxFree(M,x,y,r):!M.solidPx(x,y);
+  for(const [x,y] of [[n.px+sd*42,n.py],[n.px-sd*42,n.py],[n.px+sd*42,n.py+10],[n.px-sd*42,n.py+10],[n.px,n.py+30],[n.px+sd*42,n.py-8]]){
+    if(free(x,y)){ p.x=x; p.y=y; break; } }
+  p.face=U.ang(p,{x:n.px,y:n.py}); if(GD.dirOf) p.dir=GD.dirOf(p.face); };
 G.talkTo = function(n){ const s=G.s; for(const [c,sid] of n.talk){ if(c(s)){ G.runScript(sid); return; } } };
 G.openChest = function(c){ const s=G.s; s.chests[c.id]=1; A.play('pickup'); for(const [id,n] of (c.items||[])) G.giveItem(id,n); if(c.gold){ s.gold+=c.gold; GD.UI.toast('获得 '+c.gold+' 文'); } };
 
@@ -338,6 +347,7 @@ G.update = function(dt){
   if(G.hitstop>0){ G.hitstop-=dt; return; }
   let sdt=dt; if(G.slow>0){ G.slow-=dt; sdt*=0.35; }
   const p=G.p; GD.updatePlayer(G,p,sdt);
+  if(G.graceT>0) G.graceT=Math.max(0,G.graceT-sdt);
   for(const e of G.enemies) GD.updateEnemy(G,e,sdt);
   if(GD.separateUnits) GD.separateUnits(G,sdt);
   G.enemies=G.enemies.filter(e=>!(e.dead&&e.t>1.4));
@@ -400,17 +410,33 @@ G.camFollow = function(fx,fy){
     camx=U.clamp(camx, fx-TOUCH_R/Z, fx-TOUCH_L/Z);
     camy=U.clamp(camy, fy-TOUCH_YMAX/Z, fy-TOUCH_YMIN/Z);
   } else if(G.npcs){
-    /* 桌面非战斗：附近 NPC（老周斗笠更高）不要被压进底部武学格（约 y=488） */
-    const hotTop=464;
+    /* 20261204e 桌面非战斗：保证任何位置 NPC 头（含斗笠、「！」）都不落进底部武学/药格（舞台 x 358–607，y 488–537）。
+       每个与热键栏横向重叠的 NPC 给出一段「禁区」镜头 y（头顶在栏顶之下、又没完全出画）；在玩家可见范围内挑离默认最近、且不落禁区的 y。
+       热键栏横向只占中间一段，NPC 不在那段就不管。 */
+    { /* 04b 旧规则原样保留（附近 NPC 头抬到 464 之上，取景与之前一致），下面再做严格校验 */
+      for(const n of G.npcs){ if(!n||n.hide) continue; const nx=n.px!=null?n.px:(n.x*32), ny=n.py!=null?n.py:(n.y*32);
+        if(Math.hypot(nx-fx,ny-fy)>300) continue; const need=ny-((GD.SPR_H(n)||48)+30)-464/Z; if(need>camy) camy=need; }
+      camy=Math.min(camy, fy-140/Z); }
+    const barTop=476, barL=350, barR=615, vhS=GD.H/Z;
+    const lo=fy-(barTop-8)/Z, hi=fy-140/Z; /* 玩家脚在栏顶之上，头不出上沿 */
+    const bad=[];
     for(const n of G.npcs){
       if(!n||n.hide) continue;
       const nx=n.px!=null?n.px:(n.x*32), ny=n.py!=null?n.py:(n.y*32);
-      if(Math.hypot(nx-fx,ny-fy)>300) continue;
-      const headPad=(GD.SPR_H(n)||48)+30; /* 斗笠/帽檐超出 SPR_H */
-      const need=ny-headPad-hotTop/Z;
-      if(need>camy) camy=need;
+      if(Math.hypot(nx-fx,ny-fy)>300) continue; /* 只管附近的 NPC（与旧规则同范围），远处的由渲染端淡出兜底 */
+      const sxL=(nx-22-camx)*Z, sxR=(nx+22-camx)*Z; if(sxR<barL||sxL>barR) continue;
+      const hy=ny-((GD.SPR_H(n)||48)+30); /* 斗笠/帽檐/「！」超出 SPR_H */
+      bad.push([hy-vhS, hy-barTop/Z+0.5]); /* camy 落在 (a,b] 时头在栏内 */
     }
-    camy=Math.min(camy, fy-140/Z); /* 玩家别被顶出上沿 */
+    const ok=y=>bad.every(([a,b])=>!(y>a&&y<=b));
+    // 先按旧规则往下推镜头（NPC 往上走出栏）；推不动（玩家会被顶出上沿）才改为往上抬，让 NPC 整个出下沿
+    let best=Math.min(Math.max(camy,lo),hi);
+    if(!ok(best)){
+      let up=best; for(let k=0;k<8&&!ok(up);k++){ for(const [a,b] of bad) if(up>a&&up<=b) up=b+0.01; }
+      if(ok(up)&&up<=hi) best=up;
+      else { let dn=best; for(let k=0;k<8&&!ok(dn);k++){ for(const [a,b] of bad) if(dn>a&&dn<=b) dn=a; } if(ok(dn)&&dn>=lo) best=dn; }
+    }
+    camy=best;
   }
   return {x:camx,y:camy};
 };

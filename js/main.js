@@ -11,7 +11,7 @@ function fit(){
   document.getElementById('rotate').classList.toggle('show', GD.UI.isTouch && h>w);
   // 画布实际分辨率：只取整数倍（1 或 2），避免 1.5/1.6 把像素滤糊；逻辑坐标始终是 960×540
   // R = ceil(sc*dpr), cap 4: avoid CSS non-integer stretch of a 1x canvas. Desk 960x540 -> R=1, phone 844x390 dpr2 -> R=2 (layout unchanged).
-  const dpr=window.devicePixelRatio||1; const R=Math.max(1, Math.min(4, Math.ceil(sc*dpr)||1)); GD.R=R;
+  const dpr=window.devicePixelRatio||1; const R=Math.max(1, Math.min((GD.UI&&GD.UI.isTouch)?2:4, Math.ceil(sc*dpr)||1)); GD.R=R; // 20261204e：触屏设备分辨率倍数封顶 2（手机像素量减半以上）
   const cv=document.getElementById('cv'); const cw=Math.round(GD.W*R), ch=Math.round(GD.H*R);
   if(cv.width!==cw||cv.height!==ch){ cv.width=cw; cv.height=ch; }
   cv.style.imageRendering='pixelated'; // 最近邻，保持 2 倍世界层锐利
@@ -37,8 +37,13 @@ async function boot(){
   const cv=document.getElementById('cv'); const ctx=cv.getContext('2d'); GD.ctx=ctx; fit();
   GD.UI.title();
   let last=performance.now();
+  // 20261204e：?fps=1 时右上角显示帧率/帧耗时（默认不显示）
+  const FPS=/[?&]fps=1\b/.test(location.search)?(()=>{ const el=document.createElement('div');
+    el.style.cssText='position:fixed;right:6px;top:6px;z-index:99999;padding:3px 7px;background:rgba(0,0,0,.6);color:#9f9;font:12px/1.35 monospace;white-space:pre;pointer-events:none;border-radius:4px';
+    document.body.appendChild(el); return {el,fr:[],wk:[],t0:performance.now()}; })():null;
   function frame(now){
-    let dt=Math.min(0.05,(now-last)/1000); last=now;
+    let dt=Math.min(0.05,(now-last)/1000); const gap=now-last; last=now; const w0=FPS?performance.now():0;
+    if(FPS){ try{ FPS.fr.push(gap); } catch(e){} }
     try{
       if(GD.pauseLoop){ requestAnimationFrame(frame); return; }
       GD.UI.frame(dt);
@@ -46,6 +51,10 @@ async function boot(){
       if(G.map&&G.mode!=='title') G.render(ctx,dt); else drawTitleBg(ctx,now/1000);
     }catch(e){ console.error(e); GD.lastError=String(e&&e.stack||e); }
     I.endFrame(); requestAnimationFrame(frame);
+    if(FPS){ FPS.wk.push(performance.now()-w0); if(now-FPS.t0>=500){ const fr=FPS.fr.slice().sort((a,b)=>a-b), wk=FPS.wk.slice().sort((a,b)=>a-b);
+      const avg=fr.reduce((a,b)=>a+b,0)/Math.max(1,fr.length), q=(a,p)=>a.length?a[Math.min(a.length-1,Math.floor(a.length*p))]:0;
+      FPS.el.textContent='FPS '+(1000/Math.max(1e-3,avg)).toFixed(0)+'  帧 '+avg.toFixed(1)+'ms\n逻辑+绘制 中位 '+q(wk,.5).toFixed(1)+' / 95% '+q(wk,.95).toFixed(1)+'ms\n分辨率×'+(GD.R||1);
+      FPS.fr.length=0; FPS.wk.length=0; FPS.t0=now; } }
   }
   requestAnimationFrame(frame);
 }

@@ -175,6 +175,7 @@ GD.updateEnemy = function(G,e,dt){
     if(!(e.at-(e.lastHitAt||-9)<2.5)) e.hp=Math.min(e.maxhp,e.hp+e.maxhp*0.3*dt); if(e.at-(e.lastHitAt||-9)<0.6 && !e.boss){ e.state='chase'; e.aggro=true; e._engagedUntil=e.at+4; return; } /* 回家路上被打：回头应战，且回血要停（否则打不动、也追不上） */ if(Math.hypot(e.home.x-e.x,e.home.y-e.y)<10){e.state='idle';e.aggro=false;} return;
   }
   if(p.state==='dead'){ e.state='idle'; e.aggro=false; return; }
+  if(G.graceT>0&&e.state==='chase'){ const ang=U.ang(e,p); e.face=ang; e.dir=GD.dirOf(ang); e.anim='idle'; return; } // 20261204e：对白后的缓冲：已发现玩家的敌人原地对峙，不出招
   if(e.state==='chase'){
     if(!e.boss && !e.isAdd && !(e._engagedUntil>e.at) && Math.hypot(e.x-e.home.x,e.y-e.home.y)>(e.leash||620)){ e.state='return'; e.aggro=false; return; }
     // 教学战等限定区域：玩家离开区域，敌人回原位，不追上主街
@@ -208,7 +209,7 @@ GD.updateEnemy = function(G,e,dt){
       if(filtered.length) pick=filtered[Math.floor(Math.random()*filtered.length)];
     }
     if(seqStep>=0 && pick<0){ e._stepWait=(e._stepWait||0)+dt; if(e._stepWait>2.0){ e.seqI++; e._stepWait=0; } }
-    if(pick>=0){ e.atkI=pick; e.atk=D.attacks[pick]; e.state='windup'; e.t=0; e.chainLeft=e.atk.chain||0; e.used[pick]=true; (e.phaseUsed||(e.phaseUsed={}))[pick]=1; if(e.boss && pick===seqStep){ e.seqI=(e.seqI||0)+1; e._stepWait=0; } e.aimX=p.x; e.aimY=p.y; if(e.boss){ const A0=e.atk; if(A0.shape==='circle'||A0.shape==='jump'||((A0.shape==='proj'||A0.shape==='fan')&&(A0.pr==='wave'||A0.pr==='qi'))) A.play('sfx_shouling_xuli'); } return; }
+    if(pick>=0){ e.atkI=pick; e.atk=D.attacks[pick]; if(e.boss&&!e._firstAtk){ e._firstAtk=1; e.atk=Object.assign({},e.atk,{windup:e.atk.windup*1.6}); } /* 20261204e：首领第一招前摇拉长 1.6 倍，红色预警看得清 */ e.state='windup'; e.t=0; e.chainLeft=e.atk.chain||0; e.used[pick]=true; (e.phaseUsed||(e.phaseUsed={}))[pick]=1; if(e.boss && pick===seqStep){ e.seqI=(e.seqI||0)+1; e._stepWait=0; } e.aimX=p.x; e.aimY=p.y; if(e.boss){ const A0=e.atk; if(A0.shape==='circle'||A0.shape==='jump'||((A0.shape==='proj'||A0.shape==='fan')&&(A0.pr==='wave'||A0.pr==='qi'))) A.play('sfx_shouling_xuli'); } return; }
     if(e.boss && !inFightEllipse(e,p)){ const ang=U.ang(e,p); GD.moveActor(G.map,e,Math.cos(ang)*spd*1.3*dt,Math.sin(ang)*spd*1.3*dt); e.anim='walk'; return; }
     // 走位
     let mx=0,my=0;

@@ -194,7 +194,9 @@ daoba_pre:[
   ['l','a'],['daoba','问我的刀去！'],
   ['l','b'],
   ['tip',()=> GD.UI.isTouch?'首领出重招前，地上会亮出红色的预警范围。看准了点「闪」躲开，或者在预警将满时按住「架」弹开。':'首领出重招前，地上会亮出红色的预警范围。看准了闪避（K），或者在预警将满时架势弹开。'],
-  ['save'],
+  // 20261204e：桥头入口的刀客挪到刀疤刘身后（不改刷怪点，免得官道植被随机布局跟着变），开战不再贴身夹击
+  ['fn',(s,G)=>{ for(const e of G.enemies){ if(e.group!=='g_daoba'||e.dead||e.boss||e.type!=='zeidao') continue; const x=88.5*32+16, y=11*32+16; if(G.map.solidPx(x,y)) continue; e.x=x; e.y=y; if(e.home){ e.home.x=x; e.home.y=y; } if(e.startX!=null){ e.startX=x; e.startY=y; } } }],
+  ['save'],['grace',2.2],
 ],
 daoba_beaten:[
   [N,'刀疤刘倒在火堆边，喘着粗气。'],

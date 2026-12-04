@@ -123,7 +123,7 @@ GD.MAPS.guandao = {
   chests:[{id:'c_gd_xin2',x:44.5,y:3.5,items:[['xin2',1]]},{id:'c_gd1',x:91.5,y:20.5,items:[['yao_huanhun',1],['yao_jinchuang',2]],gold:40},{id:'c_gd2',x:3.5,y:28.5,items:[['yao_huiqi',2]],gold:20},{id:'c_gd0',x:4.5,y:12.5,items:[['yao_jinchuang',3]],gold:20},{id:'c_gd3',x:57.5,y:20.5,items:[['yao_jinchuang',3]],gold:15}],
   nodes:[['cao',6,12],['cao',23,18],['cao',34,13],['cao',47,21],['cao',58,23],['cao',16,26],['cao',71,11]],
   acts:[
-    {id:'gd_miao',x:18.9,y:13.6,label:'歇脚：土地庙',script:'gd_miao'},
+    {id:'gd_miao',x:18.9,y:13.6,label:s=>st(s)>=5?'土地庙（香火已凉，歇脚已无效）':'歇脚：土地庙',script:'gd_miao'},
     {id:'gd_bei1',x:9.5,y:14.2,label:'查看：石碑',script:'gd_bei1'},
     {id:'gd_bei2',x:52.5,y:15.2,label:'查看：石碑',script:'gd_bei2'},
   ],
