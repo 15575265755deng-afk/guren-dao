@@ -64,7 +64,11 @@ G.refreshSpawns = function(){
     for(const [t,x,y] of sp.list){ const e=GD.makeEnemy(t,(x+.5)*T,(y+.5)*T,sp.g); e.story=sp.story; if(sp.aggro) e.aggroR=sp.aggro; if(sp.leash) e.leash=sp.leash; if(sp.zone) e.zone=sp.zone; if(sp.hpMul){ e.hp=e.maxhp=Math.round(e.hp*sp.hpMul); } if(sp.atkMul) e.atkMul=sp.atkMul; G.enemies.push(e); }
   }
 };
-G.alertGroup = function(e){ for(const o of G.enemies){ if(o.dead||o.aggro) continue; if(o===e||(o.group===e.group&&U.dist(o,e)<360)){ o.aggro=true; if(o.state==='idle') o.state='chase'; o.thinkT=0.3+Math.random()*0.6; if(o.boss&&!G.bossActive){ G.bossActive=o; A.playBgm('boss'); } } } };
+// 20261204g：刀疤刘桥头一组在开场对白（t_daoba）之前一律不索敌、不被连带拉怪——任何路径接近都先对白+凝神
+GD.preDialogHold = o=>o.group==='g_daoba' && !(G.s&&G.s.trig&&G.s.trig.t_daoba);
+// 20261204g：连带拉怪只拉「一小撮」——同组且 130px 内（首领组仍 360，开打时整组一起上）
+GD.ALERT_R={boss:360, def:130};
+G.alertGroup = function(e){ if(GD.preDialogHold(e)) return; const R=(e.boss||G.enemies.some(o=>o.boss&&o.group===e.group&&!o.dead))?GD.ALERT_R.boss:GD.ALERT_R.def; for(const o of G.enemies){ if(o.dead||o.aggro) continue; if(GD.preDialogHold(o)) continue; if(o===e||(o.group===e.group&&U.dist(o,e)<R)){ o.aggro=true; if(o.state==='idle') o.state='chase'; o.thinkT=0.3+Math.random()*0.6; if(o.boss&&!G.bossActive){ G.bossActive=o; A.playBgm('boss'); } } } };
 G.nearestEnemy = function(p,maxD){ let best=null,bd=maxD; for(const e of G.enemies){ if(e.dead) continue; const d=U.dist(p,e); if(d<bd){bd=d;best=e;} } return best; };
 // 借鉴 game-feel（MIT）的 HitstopClock 思路：连环命中的冻结有预算上限，别把战斗卡成幻灯片
 G.addHitstop = function(v){ const room=Math.max(0.03,0.32-(G._hsAcc||0)); v=Math.min(v,room); if(v>G.hitstop){ G._hsAcc=(G._hsAcc||0)+(v-G.hitstop); G.hitstop=v; } };
@@ -93,7 +97,7 @@ G.damageEnemy = function(e,mult,o){
   e.poise-=(o.poise||10)*(o.guardBreak&&e.D.guard?3:1);
   if(e.poise<=0 && e.state!=='active' && !(e.boss&&e.state==='windup')){ e.state='stagger'; e.t=e.boss?0.6:0.5; e.poise=e.D.poise; }
   else if(!e.boss && e.state==='windup' && (o.poise||0)>=30){ e.state='stagger'; e.t=0.35; }
-  G.float(e.x,e.y-44,dmg+'',crit?'#ffd23a':'#fff',crit);
+  { G._fSide=-(G._fSide||1); G.float(e.x+G._fSide*16,e.y-(GD.SPR_H(e)||48)-10,dmg+'',crit?'#ffd23a':'#fff',crit); } // 20261204g：伤害数字挪到头顶上方、左右交替，不压刀光和身体
   A.play(crit?'crit':'hit'); G.fx.blood(e.x,e.y-18,ka);
   const mx=from.x+(e.x-from.x)*0.6, my=from.y-18+(e.y-from.y)*0.6;
   G.fx.spark(mx,my,crit?'#fff4c8':'#f0f4ff',crit?12:8,crit?'crit':'hit');
@@ -135,7 +139,7 @@ G.hurtPlayer = function(raw,src,isProj){
   else tier=rawIn<=12?'light':rawIn<=20?'mid':'heavy';
   const F=GD.FEEL.hurt[blocked?'block':tier];
   G.hp-=dmg; p.flash=blocked?0.35:1; p.hitAng=ang;
-  G.float(p.x,p.y-48,'-'+dmg, blocked?'#cfd8e0':'#ff6050');
+  G.float(p.x,p.y-82,'-'+dmg, blocked?'#cfd8e0':'#ff6050'); // 20261204g：头顶上方（主角可视高 71）
   if(!blocked){ A.play('hurt'); G.fx.blood(p.x,p.y-18,ang+Math.PI); }
   G.shake(F.shake[0],F.shake[1]); G.addHitstop(GD.HS(F.hs));
   if(!blocked && F.stun>0 && p.state!=='hurt' && p.state!=='skill'){
@@ -144,7 +148,7 @@ G.hurtPlayer = function(raw,src,isProj){
   if(G.hp<=0){ G.hp=0; p.state='dead'; p.t=0; p.anim='die'; p.animP=null; A.play('die'); setTimeout(()=>{ G.mode='dead'; GD.UI.gameOver(); },1400); }
   return 'hit';
 };
-G.float = function(x,y,text,color,big){ if(!G.settings.numbers && /^[-\d]/.test(text)) return; G.floats.push({x:x+U.rnd(-6,6),y,text,color,big,t:0}); };
+G.float = function(x,y,text,color,big){ if(!G.settings.numbers && /^[-\d]/.test(text)) return; x+=U.rnd(-6,6); for(let k=0;k<4;k++){ if(!G.floats.some(f=>f.t<0.35&&Math.abs(f.x-x)<26&&Math.abs(f.y-y)<15)) break; y-=15; } G.floats.push({x,y,text,color,big,t:0}); }; // 20261204g：同处连击的数字往上错开一行，不叠成一团
 
 // ---------- 成长与物品 ----------
 G.addXP = function(n){ const s=G.s; s.xp+=n; let up=false; while(s.xp>=GD.xpNeed(s.lv)){ s.xp-=GD.xpNeed(s.lv); s.lv++; s.pts+=3; s.wpts+=1; up=true; }
@@ -318,9 +322,9 @@ G.interactables = function(){
 };
 // 20261204e：交谈时若玩家和 NPC 贴身重叠（对白里 NPC 盖住玩家半身），先把玩家挪到 NPC 侧边一个空位，再面向对方说话
 G.clearOfNpc = function(n){ const p=G.p, M=G.map; if(!p||!n) return;
-  if(Math.abs(p.x-n.px)>=36||Math.abs(p.y-n.py)>=22) return;
+  if(Math.abs(p.x-n.px)>=36||Math.abs(p.y-n.py)>=50) return; // 20261204g：22→50，站在 NPC 正南/正北一身位内（头在对方腰部）也算重叠
   const sd=p.x>=n.px?1:-1, r=p.r||11, free=(x,y)=>GD.boxFree?GD.boxFree(M,x,y,r):!M.solidPx(x,y);
-  for(const [x,y] of [[n.px+sd*42,n.py],[n.px-sd*42,n.py],[n.px+sd*42,n.py+10],[n.px-sd*42,n.py+10],[n.px,n.py+30],[n.px+sd*42,n.py-8]]){
+  for(const [x,y] of [[n.px+sd*42,n.py],[n.px-sd*42,n.py],[n.px+sd*42,n.py+10],[n.px-sd*42,n.py+10],[n.px+sd*42,n.py-8],[n.px-sd*42,n.py-8],[n.px+sd*56,n.py+16],[n.px-sd*56,n.py+16],[n.px,n.py+54],[n.px+sd*42,n.py+30],[n.px-sd*42,n.py+30]]){ // 20261204g：加候选位（学堂门口两侧有墙时也能挪开）
     if(free(x,y)){ p.x=x; p.y=y; break; } }
   p.face=U.ang(p,{x:n.px,y:n.py}); if(GD.dirOf) p.dir=GD.dirOf(p.face); };
 G.talkTo = function(n){ const s=G.s; for(const [c,sid] of n.talk){ if(c(s)){ G.runScript(sid); return; } } };
@@ -388,7 +392,7 @@ G.update = function(dt){
 };
 GD.SPR_H=function(a){
   if(!a) return 46;
-  if(a.kind==='player') return 46;
+  if(a.kind==='player') return 71; // 20261204g：沈砚战斗精灵实测可视高 71（原写 46，镜头/血条会少算头顶 25 像素）
   const id=(a.D&&a.D.look)||a.look||a.type;
   if(GD.VOL2&&GD.VOL2.scale) return {daoba:100,leijiu:90,liu:87,qin:61,qin_boss:97,kuilei:88,heiyi:70,douzi:40,zeidun:52,lang:42}[id]||48; // 雷九/傀儡按 scale 缩后的实际可视高
   return {daoba:100,leijiu:112,liu:87,qin:61,qin_boss:97,kuilei:107,heiyi:70,douzi:40,zeidun:52,lang:42}[id]||48;
@@ -406,7 +410,7 @@ const TOUCH_L=200, TOUCH_R=640, TOUCH_YMIN=160, TOUCH_YMAX=416;
 // 不再按附近 NPC 推镜头（04b/04e 的规则会让走直路时镜头上下来回跳 70 世界像素）；NPC 头压热键栏改由渲染端淡出处理。
 // 镜头参数集中在 GD.CAM 一处（之后接入战斗策划的镜头方案，例如脚底 58% 屏高，只改这里）。
 // footY/fightFootY 为屏高比例（540 高时 0.556→y=300、0.593→y=320）；xDesk 为屏宽比例；手机横向锚点固定在触控开阔列中线。
-GD.CAM=Object.assign({footY:300/540, fightFootY:320/540, xDesk:0.5, xTouch:(TOUCH_L+TOUCH_R)/2/GD.W,
+GD.CAM=Object.assign({footY:0.58, fightFootY:0.58, fightBiasX:60, fightBiasY:36, padTiles:8, padTopTiles:12, xDesk:0.5, xTouch:(TOUCH_L+TOUCH_R)/2/GD.W,
   look:0.24, lookFight:0.12, lookMaxX:52, lookMaxY:30, lookUp:0.35, lookRel:0.15,
   smooth:[0.16,0.20], smoothFight:[0.20,0.26], deadzone:1.5, maxV:1600, blendIn:0.6, blendOut:0.9, pixHys:0.85}, GD.CAM||{});
 G.camFollow = function(fx,fy){
@@ -435,13 +439,15 @@ G.camFocus = function(forceFight){
       for(const e of ag){ const ww=e.state==='windup'?2:1; sx+=e.x*ww; sy+=e.y*ww; w+=ww; }
       const cx=sx/w, cy=sy/w;
       let ox=(cx-p.x)*0.35, oy=(cy-p.y)*0.35;
-      ox=U.clamp(ox,-100,100); oy=U.clamp(oy,-60,60);
+      ox=U.clamp(ox,-GD.CAM.fightBiasX,GD.CAM.fightBiasX); oy=U.clamp(oy,-GD.CAM.fightBiasY,GD.CAM.fightBiasY);
       parts.push({x:p.x+ox,y:p.y+oy,kind:'player'});
       let camx=p.x+ox-vw/2, camy=p.y+oy-GD.CAM.fightFootY*GD.H/Z; // 20261204f：战斗时主角放得比平时更偏下（脚底约 y=320），前方/上方多留视野
       if(touch) camx=laneX(p, [p, {x:p.x+ox}], Z, vw);
       return {x:camx, y:camy};
     }
   }
+  if(GD.PJ&&GD.PJ.on&&ba){ const ox=U.clamp((ba.x-p.x)*0.4,-160,160), oy=U.clamp((ba.y-p.y)*0.4,-90,90);
+    return {x:p.x+ox-vw/2, y:p.y+oy-GD.CAM.footY*GD.H/Z}; }
   const head=Math.min(...parts.map(a=>a.y-GD.SPR_H(a)));
   const foot=Math.max(...parts.map(a=>a.y))+4;
   const midW=(head+foot)/2;
@@ -469,7 +475,12 @@ function laneX(p, parts, Z, vw){
 function smoothDamp(cur,tgt,vel,st,maxV,dt){ st=Math.max(1e-4,st); const om=2/st, x=om*dt, ex=1/(1+x+0.48*x*x+0.235*x*x*x);
   let ch=cur-tgt; const mc=maxV*st; ch=U.clamp(ch,-mc,mc); const t2=cur-ch; const tmp=(vel+om*ch)*dt; let nv=(vel-om*tmp)*ex; let out=t2+(ch+tmp)*ex;
   if((tgt-cur>0)===(out>tgt)){ out=tgt; nv=(out-tgt)/dt; } return [out,nv]; }
-G.camBounds = function(){ const vw=G.vw(), vh=G.vh(); let minx=0, maxx=Math.max(0,G.map.pw-vw), miny=0, maxy=Math.max(0,G.map.ph-vh);
+G.camBounds = function(){ const vw=G.vw(), vh=G.vh();
+  if(GD.PJ&&GD.PJ.on){ const P=GD.PJ, Z=G.zoom||GD.ZOOM, M=G.map, pd=(GD.CAM.padTiles||0)*32, pt=(GD.CAM.padTopTiles!=null?GD.CAM.padTopTiles:GD.CAM.padTiles||0)*32, foot=GD.CAM.footY;
+    const topD=foot*GD.H/(P.k*Z*(1-P.p*foot)), botD=(1-foot)*GD.H/(P.k*Z*(1+P.p*(1-foot))), half=GD.W/2/(Z*(1-P.p*foot)); // 横向按屏幕最上一行（透视后最宽）的半宽算，四角也不露出补边之外的黑
+    let x0=half-pd, x1=M.pw-half+pd, y0=topD-pt, y1=M.ph-botD+pd; if(x0>x1) x0=x1=M.pw/2; if(y0>y1) y0=y1=M.ph/2;
+    return {minx:x0-vw/2, maxx:x1-vw/2, miny:y0-vh*foot, maxy:y1-vh*foot}; }
+  let minx=0, maxx=Math.max(0,G.map.pw-vw), miny=0, maxy=Math.max(0,G.map.ph-vh);
   if(GD.UI&&GD.UI.isTouch){ const Z=G.zoom||GD.ZOOM; minx=0; maxx=Math.max(0, G.map.pw-vw); miny=-TOUCH_YMAX/Z; maxy=Math.max(miny, G.map.ph-TOUCH_YMIN/Z); }
   return {minx,maxx,miny,maxy}; };
 G.camTarget = function(dt){

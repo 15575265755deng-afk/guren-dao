@@ -324,7 +324,11 @@ GD.ENEMY_TELEGRAPH = function(ctx,e){
   if(a.shape==='arc'&&IM('warn_cone')){ const im=IM('warn_cone'); const ang=(a.arc||1.8)+0.5;
     const rows=[110,125,140,155].map(d=>d*Math.PI/180); let row=0; for(let r=1;r<4;r++) if(Math.abs(rows[r]-ang)<Math.abs(rows[row]-ang)) row=r;
     const sc=reach/56; ctx.globalAlpha=artA; ctx.translate(e.x,e.y); ctx.rotate(e.face);
-    ctx.drawImage(im,fr*66,row*120,66,120,-6*sc,-60*sc,66*sc,120*sc); ctx.restore(); return; }
+    ctx.drawImage(im,Math.max(1,fr)*66,row*120,66,120,-6*sc,-60*sc,66*sc,120*sc); // 20261204g：起手就用第 2 帧（第 1 帧太淡）
+    // 20261204g：弧斩起手描红边 + 由内向外的进度弧，前摇一开始就醒目
+    ctx.imageSmoothingEnabled=true; ctx.globalAlpha=0.95; ctx.lineJoin='round'; ctx.strokeStyle='rgba(20,0,0,0.75)'; ctx.lineWidth=4.5; ctx.beginPath(); ctx.moveTo(0,0); ctx.arc(0,0,reach,-ang/2,ang/2); ctx.closePath(); ctx.stroke();
+    ctx.strokeStyle='#ff5a3a'; ctx.lineWidth=2.2; ctx.stroke(); ctx.globalAlpha=0.55+0.4*k; ctx.lineWidth=3; ctx.strokeStyle='#ffb070'; ctx.beginPath(); ctx.arc(0,0,Math.max(4,reach*k),-ang/2,ang/2); ctx.stroke();
+    ctx.restore(); return; }
   if((a.shape==='circle'||a.shape==='jump')&&IM('warn_circle')){ const im=IM('warn_circle');
     const R=a.shape==='jump'?(a.reach||80)+PR:reach, cx=a.shape==='jump'?e.aimX:e.x, cy=a.shape==='jump'?e.aimY:e.y, sc=R/100;
     ctx.globalAlpha=artA; ctx.drawImage(im,fr*208,0,208,208,Math.round(cx-104*sc),Math.round(cy-104*sc),Math.round(208*sc),Math.round(208*sc)); ctx.restore(); return; }

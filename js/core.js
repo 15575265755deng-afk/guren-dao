@@ -2,7 +2,7 @@
 (function(){
 const GD = window.GD = window.GD || {};
 GD.W = 960; GD.H = 540; GD.TILE = 32;
-GD.ZOOM = 2; // 世界镜头整数倍（只放大世界层，HUD 不缩放）；2 倍下素材保持锐利，主角约占屏高 1/6
+GD.ZOOM = 1; // 20261204g：世界镜头 1 倍（整数，像素不糊）；配合斜俯投影 GD.PJ，一屏可见世界约为原来 2 倍（纵深约 3 倍），主角约占屏高 1/7.6
 const U = GD.U = {
   clamp:(v,a,b)=>v<a?a:v>b?b:v,
   lerp:(a,b,t)=>a+(b-a)*t,

@@ -317,7 +317,7 @@ UI.gameOver = function(){
   UI.showHUD(false);
   const gbg=GD.IMG.ui_gameover_bg?`style="background-image:url(${GD.assetUrl(GD.MANIFEST.ui.gameover_bg)})"`:'';
   open(`<div class="gameover ${GD.IMG.ui_gameover_bg?'':'ph-bg'}" ${gbg}><h1>你倒下了</h1><p>胜败乃兵家常事。</p><div class="menu-col"><button class="btn nav on" data-a="re">从最近的存档再来</button><button class="btn nav" data-a="title">回到标题</button></div></div>`,'dark',null);
-  $('[data-a=re]',overlay).onclick=()=>{ const k=G.latestSlot(); if(k) G.load(k); else { UI.closeAll(); G.newGame(); } };
+  $('[data-a=re]',overlay).onclick=()=>{ const k=G.latestSlot(); if(k){ if(G.load(k)){ G.recalc(); G.hp=G.stats.maxhp; G.mp=G.stats.maxmp; } } else { UI.closeAll(); G.newGame(); } }; // 20261204g：阵亡重来一律满血满气，避免读到对白自动存档的残血
   $('[data-a=title]',overlay).onclick=()=>UI.title();
 };
 UI.ending = function(id){
@@ -356,12 +356,14 @@ UI.updateHUD = function(){
   if(b&&!b.dead){ bb.classList.remove('hidden'); bb.querySelector('.boss-name').textContent=b.D.name+(b.phase>1?' · 怒':''); bb.querySelector('i').style.width=(Math.max(0,b.hp/b.maxhp)*100)+'%';
     // Boss 血条：挂首领头顶。舞台 960×540，宽 200，底边在头顶上方 8px。用 inline top/left 盖过 CSS 的 top:8px。
     const Z=G.zoom||GD.ZOOM, cam=G.cam||{x:0,y:0};
-    const sx=(b.x-cam.x)*Z, sy=(b.y-cam.y)*Z, headY=sy-GD.SPR_H(b)*Z;
+    const _b=GD.w2s?GD.w2s(b.x,b.y):{X:(b.x-cam.x)*Z,Y:(b.y-cam.y)*Z}, sx=_b.X, sy=_b.Y, headY=sy-GD.SPR_H(b)*Z;
     const barW=200, barH=bb.offsetHeight||32, gap=8;
     let left=sx-barW/2, top=headY-gap-barH;
+    // 20261204g：桌面 1× 视野里首领身边常有喽啰，挂头顶的条会盖住刀客的头 → 桌面固定在屏幕上沿正中（主角信息板与小地图之间）；触屏仍挂头顶
+    const fixedTop=!(GD.UI&&GD.UI.isTouch); if(fixedTop){ left=(GD.W-barW)/2; top=10; }
     left=Math.max(8, Math.min(GD.W-barW-8, left));
-    if(headY<8||top<8) top=8; // 头顶冲出上沿时钉在 top=8，不要跟丢
-    else top=Math.max(8, Math.min(GD.H-barH-8, top));
+    if(!fixedTop){ if(headY<8||top<8) top=8; // 头顶冲出上沿时钉在 top=8，不要跟丢
+    else top=Math.max(8, Math.min(GD.H-barH-8, top)); }
     const stage=document.getElementById('stage');
     const st=stage?stage.getBoundingClientRect():{left:0,top:0,width:GD.W};
     const sc=st.width/GD.W||1;
@@ -382,7 +384,7 @@ UI.updateHUD = function(){
     }
     left=Math.max(8, Math.min(GD.W-barW-8, left));
     top=Math.max(8, Math.min(GD.H-barH-8, top));
-    if(headY<8) top=8;
+    if(headY<8&&!fixedTop) top=8;
     bb.style.left=Math.round(left)+'px'; bb.style.top=Math.round(top)+'px';
     bb.style.width=barW+'px'; bb.style.right='auto'; bb.style.transform='none';
   } else bb.classList.add('hidden');

@@ -11,7 +11,11 @@ function fit(){
   document.getElementById('rotate').classList.toggle('show', GD.UI.isTouch && h>w);
   // 画布实际分辨率：只取整数倍（1 或 2），避免 1.5/1.6 把像素滤糊；逻辑坐标始终是 960×540
   // R = ceil(sc*dpr), cap 4: avoid CSS non-integer stretch of a 1x canvas. Desk 960x540 -> R=1, phone 844x390 dpr2 -> R=2 (layout unchanged).
-  const dpr=window.devicePixelRatio||1; const R=Math.max(1, Math.min((GD.UI&&GD.UI.isTouch)?2:4, Math.ceil(sc*dpr)||1)); GD.R=R; // 20261204e：触屏设备分辨率倍数封顶 2（手机像素量减半以上）
+  const dpr=window.devicePixelRatio||1; let R=Math.max(1, Math.min((GD.UI&&GD.UI.isTouch)?2:4, Math.ceil(sc*dpr)||1)); // 20261204e：触屏设备分辨率倍数封顶 2（手机像素量减半以上）
+  // 20261204g：桌面内部分辨率固定为 960×540 的 1 倍或 2 倍（不再按 DPR 向上取整到 3、4 倍），再由 CSS 最近邻放大。
+  // Windows 常见 DPR 1.25/1.5、2K/4K 屏原来会到 2880×1620 甚至 3840×2160，全屏光照/雾/影子后处理都按这个分辨率算，是顿帧的大头。
+  if(!(GD.UI&&GD.UI.isTouch)){ const want=sc*dpr; R=want>=1.5?2:1; if((GD.Q||0)>=2) R=1; const q=/[?&]r=(\d)/.exec(location.search); if(q) R=Math.max(1,Math.min(2,+q[1])); }
+  GD.R=R;
   const cv=document.getElementById('cv'); const cw=Math.round(GD.W*R), ch=Math.round(GD.H*R);
   if(cv.width!==cw||cv.height!==ch){ cv.width=cw; cv.height=ch; }
   cv.style.imageRendering='pixelated'; // 最近邻，保持 2 倍世界层锐利
@@ -40,10 +44,26 @@ async function boot(){
   // 20261204e：?fps=1 时右上角显示帧率/帧耗时（默认不显示）
   const FPS=/[?&]fps=1\b/.test(location.search)?(()=>{ const el=document.createElement('div');
     el.style.cssText='position:fixed;right:6px;top:6px;z-index:99999;padding:3px 7px;background:rgba(0,0,0,.6);color:#9f9;font:12px/1.35 monospace;white-space:pre;pointer-events:none;border-radius:4px';
-    document.body.appendChild(el); return {el,fr:[],wk:[],t0:performance.now()}; })():null;
+    document.body.appendChild(el); const o={el,fr:[],wk:[],t0:performance.now(),lt:0,ltMax:0};
+    try{ new PerformanceObserver(l=>{ for(const e of l.getEntries()){ o.lt++; o.ltMax=Math.max(o.ltMax,e.duration); } }).observe({entryTypes:['longtask']}); }catch(e){}
+    return o; })():null;
+  // 20261204g：dt 平滑——估计显示器刷新间隔（最近 40 帧间隔的中位数），每帧 dt 吸附到它的整数倍；误差攒到下一帧补，长期不漂。
+  // rAF 时间戳在 Windows Chrome 上常有 ±2～4ms 抖动，直接拿来推进逻辑会让走路/镜头一顿一顿。
+  const VS={h:[],iv:1000/60,debt:0};
+  function snapDt(gap){ const h=VS.h; if(gap>4&&gap<60){ h.push(gap); if(h.length>40) h.shift(); if(h.length>=8&&(VS._n=(VS._n||0)+1)%10===0){ const s=h.slice().sort((a,b)=>a-b); VS.iv=s[s.length>>1]; } }
+    const iv=VS.iv; let n=Math.round((gap+VS.debt)/iv); if(n<1) n=1; if(n>3) n=Math.min(Math.ceil(gap/iv),Math.floor(50/iv)||1);
+    let d=n*iv; VS.debt=Math.max(-iv,Math.min(iv,VS.debt+gap-d)); return Math.min(50,d)/1000; }
+  GD.vsync=VS;
+  // 20261204g：自动画质档（弱显卡/集显/无 GPU 加速）。进游戏后按最近 40 帧（或 1.5 秒）帧间隔判断：p75 超过刷新间隔 1.3 倍就降一档（最多 2 档，只降不升，免得来回跳）。
+  // 0 档=全效果；1 档=光照/雾隔帧重算 + 最近邻放大；2 档=再关雾、天气粒子减半、内部分辨率封顶 1 倍。?q=0/1/2 可强制。
+  { const qm=/[?&]q=(\d)/.exec(location.search); GD.Q=qm?Math.max(0,Math.min(2,+qm[1])):0; GD.Q_AUTO=!qm; }
+  const QA={g:[],cool:0};
+  function autoQ(gap,now){ if(!GD.Q_AUTO||GD.Q>=2||G.mode!=='play'||document.hidden) { QA.g.length=0; QA.t0=0; return; } if(now<QA.cool) return; if(gap>400){ QA.g.length=0; QA.t0=0; return; }
+    QA.g.push(gap); QA.t0=QA.t0||now; if(QA.g.length<40&&!(QA.g.length>=10&&now-QA.t0>1500)) return; QA.t0=0; const s=QA.g.slice().sort((a,b)=>a-b), p75=s[Math.floor(s.length*0.75)]; QA.g.length=0;
+    if(p75>Math.max(VS.iv*1.3,20)){ GD.Q++; QA.cool=now+2500; if(GD.Q>=2) fit(); console.info('[画质] 自动降到 '+GD.Q+' 档（p75 帧间隔 '+p75.toFixed(1)+'ms）'); } }
   function frame(now){
-    let dt=Math.min(0.05,(now-last)/1000); const gap=now-last; last=now; const w0=FPS?performance.now():0;
-    if(FPS){ try{ FPS.fr.push(gap); } catch(e){} }
+    const gap=now-last; let dt=/[?&]rawdt=1\b/.test(location.search)?Math.min(0.05,gap/1000):snapDt(gap); last=now; const w0=FPS?performance.now():0;
+    if(FPS){ try{ FPS.fr.push(gap); } catch(e){} } autoQ(gap,now);
     try{
       if(GD.pauseLoop){ requestAnimationFrame(frame); return; }
       GD.UI.frame(dt);
@@ -53,8 +73,9 @@ async function boot(){
     I.endFrame(); requestAnimationFrame(frame);
     if(FPS){ FPS.wk.push(performance.now()-w0); if(now-FPS.t0>=500){ const fr=FPS.fr.slice().sort((a,b)=>a-b), wk=FPS.wk.slice().sort((a,b)=>a-b);
       const avg=fr.reduce((a,b)=>a+b,0)/Math.max(1,fr.length), q=(a,p)=>a.length?a[Math.min(a.length-1,Math.floor(a.length*p))]:0;
-      FPS.el.textContent='FPS '+(1000/Math.max(1e-3,avg)).toFixed(0)+'  帧 '+avg.toFixed(1)+'ms\n逻辑+绘制 中位 '+q(wk,.5).toFixed(1)+' / 95% '+q(wk,.95).toFixed(1)+'ms\n分辨率×'+(GD.R||1);
-      FPS.fr.length=0; FPS.wk.length=0; FPS.t0=now; } }
+      const cvE=document.getElementById('cv'), slow=fr.length?fr[fr.length-1]:0, over=fr.filter(v=>v>20).length;
+      FPS.el.textContent='FPS '+(1000/Math.max(1e-3,avg)).toFixed(0)+'  帧 '+avg.toFixed(1)+'ms  p95 '+q(fr,.95).toFixed(1)+'ms  最慢帧 '+slow.toFixed(0)+'ms\n>20ms 帧 '+(100*over/Math.max(1,fr.length)).toFixed(0)+'%  长任务 '+FPS.lt+(FPS.lt?'（最长 '+FPS.ltMax.toFixed(0)+'ms）':'')+'\n逻辑+绘制 中位 '+q(wk,.5).toFixed(1)+' / 95% '+q(wk,.95).toFixed(1)+'ms\n内部分辨率 '+cvE.width+'×'+cvE.height+'（×'+(GD.R||1)+'）  DPR '+(window.devicePixelRatio||1)+'  画质 '+(GD.Q||0)+(GD.Q_AUTO?'（自动）':'（固定）');
+      FPS.fr.length=0; FPS.wk.length=0; FPS.t0=now; FPS.lt=0; FPS.ltMax=0; } }
   }
   requestAnimationFrame(frame);
 }

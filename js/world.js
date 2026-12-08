@@ -149,6 +149,7 @@ GD.buildMap = function(id){
   if(id==='qingshi') GD.clearQingshiEastGate(M);
   if(id==='qingshi'||id==='guandao') GD.blockRoofs(M);
   if(id==='qingshi') GD.fillQingshiAlleyCorner(M);
+  GD.blockNorthMargin(M); // 20261204g：最北 1 格不可走（避开出口格），北沿头不再出画
   M.solidAt = function(tx,ty){
     if(tx<0||ty<0||tx>=w||ty>=h) return true;
     const k=ty*w+tx; if(GD.SOLID_TILES[tiles[k]]||block[k]) return true;
@@ -353,6 +354,12 @@ GD.blockRoofs = function(M){
 GD.fillQingshiAlleyCorner = function(M){
   const w=M.w, block=M.block;
   for(let j=24;j<=31;j++) for(let i=53;i<=54;i++) block[j*w+i]=1;
+};
+GD.blockNorthMargin = function(M){
+  const w=M.w, block=M.block; if(!block) return;
+  const keep=new Set();
+  for(const e of (M.def.exits||[])){ for(let j=e.y;j<e.y+e.h;j++) for(let i=e.x;i<e.x+e.w;i++) if(j===0) keep.add(i+','+j); }
+  for(let i=0;i<w;i++){ if(!keep.has(i+',0')) block[i]=1; } // 20261204g：只封 y=0；y=1 留给狼群/山路；出口格保留
 };
 GD.clearQingshiEastGate = function(M){
   // East gate: paifang_l sits at (49,18) and is non-solid, but the right pillar hugs the map border (x=55, solid).

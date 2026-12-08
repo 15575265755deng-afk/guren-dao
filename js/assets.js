@@ -123,11 +123,13 @@ GD.RELIT={heiyi:1,douzi:1,guwan:1,laozhou:1,player:1,daoba:1,qin:1,laisan:1,sunp
 GD.RELIT_K={};
 GD.snapW=v=>{ const q=GD._q||1; return Math.round(v*q)/q; };
 GD.HITFLASH={a:0.16,dur:0.08,rad:0.36,edgeA:0.32}; // 局部暖白；亮边更短更淡，避免整圈描边贴纸 // 受击闪：加性透明度 / 可见时长(秒) / 局部半径(帧高比) // 单个 look 的 relitK 覆盖（默认用 GD.LIGHTING_CHAR.relitK） // 美术三第一批重绘（art/prod/sprites/relit/），自带明暗
-GD.ASSET_V='20261204f'; // 同名文件更新后破缓存（含刚拉齐响度的 BGM）
+GD.ASSET_V='20261204g'; // 同名文件更新后破缓存（含刚拉齐响度的 BGM）
 GD.assetUrl=function(src){ if(!src) return src; return src+(src.indexOf('?')>=0?'&':'?')+'v='+GD.ASSET_V; };
+// 20261204g：图片下载完先在后台线程解码（img.decode），再交给游戏用；否则第一次 drawImage 时才在主线程同步解码，进新地图/新敌人第一次出场会卡一下。
+GD.preDecode=function(im){ try{ return im.decode?im.decode().catch(()=>{}):Promise.resolve(); }catch(e){ return Promise.resolve(); } };
 function load(key,src){
   if(IMG[key]) return Promise.resolve(); /* 标题页已先载的不重复下载 */
-  return new Promise(res=>{ const im=new Image(); im.onload=()=>{IMG[key]=im;res();}; im.onerror=()=>{MISSING[key]=src;res();}; im.src=GD.assetUrl(src); });
+  return new Promise(res=>{ const im=new Image(); im.onload=()=>{ GD.preDecode(im).then(()=>{IMG[key]=im;res();}); }; im.onerror=()=>{MISSING[key]=src;res();}; im.src=GD.assetUrl(src); });
 }
 
 // 20261204c：标题页只需背景图（logo 在 skin.css 里隐藏，也一并先载以免点开后才出），其余素材在标题显示后后台加载
@@ -140,7 +142,7 @@ function qPump(){ Q.kick=false;
     let bi=0; for(let i=1;i<Q.pending.length;i++) if(Q.pending[i].prio>Q.pending[bi].prio) bi=i;
     const j=Q.pending.splice(bi,1)[0]; Q.active++;
     const im=new Image(); const fin=ok=>{ if(ok) IMG[j.key]=im; else if(!j.opt) MISSING[j.key]=j.src; j.done=true; Q.active--; j.res(); qPump(); };
-    im.onload=()=>fin(true); im.onerror=()=>fin(false); im.src=GD.assetUrl(j.src);
+    im.onload=()=>{ GD.preDecode(im).then(()=>fin(true)); }; im.onerror=()=>fin(false); im.src=GD.assetUrl(j.src);
   } }
 function qAdd(key,src,opt){
   if(IMG[key]) return Promise.resolve(); let j=Q.jobs[key]; if(j) return j.p;
@@ -433,6 +435,9 @@ GD.trunkX = function(img,d){
     if(last>=0){ let sx=0,n=0; for(let y=Math.max(0,last-5);y<=last;y++) for(let i=0;i<w;i++) if(a[(y*w+i)*4+3]>128){ sx+=i; n++; } if(n) tx=sx/n; }
   }catch(e){}
   return img._tx=tx; };
+// 20261204g：遮挡淡化——render 每帧填 GD._occActors（主角 + 交战中的敌人/首领），道具图框若压到其身体且其脚在道具脚线之后，就淡化
+GD._occActors=[];
+GD.occHit = function(x0,y0,w,h,footY){ for(const a of GD._occActors){ if(a.y>=footY-2) continue; const bx0=a.x-13, bx1=a.x+13, by0=a.y-a.h*0.92, by1=a.y-8; if(bx1>x0&&bx0<x0+w&&by1>y0&&by0<y0+h) return true; } return false; };
 GD.drawProp = function(ctx,pr,x,y){ // x,y = 占地左下角像素
   const d=GD.PROPDEFS[pr.kind]; const img=GD.propImg(pr);
   if(img){
@@ -458,17 +463,22 @@ GD.drawProp = function(ctx,pr,x,y){ // x,y = 占地左下角像素
       ctx.save(); ctx.translate(x+iw/2,y); ctx.scale(-1,1); ctx.drawImage(img,-iw/2,-ih); ctx.restore();
       if(pr.label) label(ctx,pr.label,x+d.fw*16,y-ih+18); return; }
     if(pr.kind==='well'){ // 脚底暗影 + 沿轮廓的暗边，让井从同色石板里抬出来（不改 png）
-      ctx.save(); ctx.shadowColor='rgba(0,0,0,0.9)'; ctx.shadowBlur=3; ctx.shadowOffsetY=1; ctx.drawImage(img,dx,dy); ctx.restore();
+      // 20261204g：shadowBlur 只烘焙一次到离屏图（每帧 shadowBlur 在集显上很贵），之后整张贴
+      if(!img._shw){ const iw=img.naturalWidth||img.width, ih=img.naturalHeight||img.height, c=document.createElement('canvas'); c.width=iw+8; c.height=ih+8; const x=c.getContext('2d'); x.shadowColor='rgba(0,0,0,0.9)'; x.shadowBlur=3; x.shadowOffsetY=1; x.drawImage(img,4,4); img._shw=c; }
+      ctx.drawImage(img._shw,dx-4,dy-4);
     }
     if((TREE_KINDS[pr.kind]||pr.kind==='bamboo') && GD.G && GD.G.p){
       const P=GD.G.p, iw=img.naturalWidth||d.iw, ih=img.naturalHeight||d.ih||nh;
-      const under=P.y<y-4 && P.y>y-ih+10 && Math.abs(P.x-(x+16))<iw*0.45;
+      const trunkH0=Math.max(28,Math.round(ih*0.36));
+      const under=(P.y<y-4 && P.y>y-ih+10 && Math.abs(P.x-(x+16))<iw*0.45) || GD.occHit(dx+iw*0.08,dy,iw*0.84,ih-trunkH0,y); // 20261204g：交战中的敌人/首领在冠后也透冠
       if(under){ // 人走进稠冠时只把冠叶变透、树干仍实，身体主体可读，树形轮廓还在
         const trunkH=Math.max(28,Math.round(ih*0.36));
         ctx.drawImage(img,0,ih-trunkH,iw,trunkH,dx,dy+ih-trunkH,iw,trunkH);
         ctx.save(); ctx.globalAlpha=0.36; ctx.drawImage(img,0,0,iw,ih-trunkH,dx,dy,iw,ih-trunkH); ctx.restore();
       } else ctx.drawImage(img,dx,dy);
-    } else ctx.drawImage(img,dx,dy);
+    } else { const _iw=img.naturalWidth||d.iw||0; // 20261204g：门楼/屋/大件挡住主角或交战单位时整件淡到 0.4（渐变），人始终看得清
+      const hit=nh>=56 && GD.occHit(dx,dy,_iw,nh-6,y); let a=hit?0.4:1; if(pr&&pr!==GD._tmpGateProp){ const o=pr._oa==null?1:pr._oa; a=o+(a-o)*0.25; if(Math.abs(a-(hit?0.4:1))<0.02) a=hit?0.4:1; pr._oa=a; }
+      if(a<0.999){ ctx.save(); ctx.globalAlpha*=a; ctx.drawImage(img,dx,dy); ctx.restore(); } else ctx.drawImage(img,dx,dy); }
     if(pr.kind==='stall'&&GD.stallTone(pr)==='blue'){ // 蓝棚夜里偏暗：轻提亮 + 灯笼暖晕，不改 png
       ctx.save(); ctx.globalCompositeOperation='lighter'; ctx.globalAlpha=0.3; ctx.drawImage(img,dx,dy);
       const g=ctx.createRadialGradient(dx+16,dy+40,2,dx+18,dy+48,46);
@@ -654,7 +664,7 @@ GD.drawFlashPost=function(ctx){ const G=GD.G, q=G._flQ; if(!q||!q.length) return
     FLX.setTransform(1,0,0,1,0,0); FLX.globalCompositeOperation='source-over'; FLX.globalAlpha=1; FLX.clearRect(0,0,W,H);
     FLX.setTransform(it.m); FLX.globalAlpha=it.a; FLX.drawImage(it.c,it.dx,it.dy);
     const k=it.k; if(k!=null&&GD.HITFLASH.occlude!==false){ FLX.globalAlpha=1; FLX.globalCompositeOperation='destination-out'; FLX.setTransform(worldM);
-      for(const oc of list){ if(oc.k==null||oc.k<=k||!oc.occlude) continue; oc.occlude(FLX);
+      for(const oc of list){ if(oc.k==null||oc.k<=k||!oc.occlude) continue; if(oc.M) FLX.setTransform(oc.M); else FLX.setTransform(worldM); oc.occlude(FLX);
         for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){ FLX.translate(dx,dy); oc.occlude(FLX); FLX.translate(-dx,-dy); } } } // 外扩 1 逻辑像素，树冠空隙里不剩碎亮点
     ctx.setTransform(1,0,0,1,0,0); ctx.globalAlpha=1; ctx.drawImage(FLC,0,0);
   }

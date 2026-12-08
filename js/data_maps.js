@@ -113,7 +113,7 @@ GD.MAPS.guandao = {
     // 各拨之间留出脱战缓冲：哨探仇恨 190、拴绳 340（离出生点），狼群三仇恨 170、贴南墙。第一拨与狼群之间留出 y≈21–24 的南绕通道。一拨一拨打，不会顺路串到下一拨或追回驿站。
     {g:'g_wolf3',aggro:90,leash:160,hpMul:0.65,atkMul:0.55,zone:[26,26,40,34],list:[['lang',29,29.4],['lang',33,29.2]]},
     {g:'g_scout1',story:true,aggro:160,leash:280,hpMul:0.55,atkMul:0.5,cond:s=>st(s)>=4,list:[['zeidao',23,12.4],['zeidao',26.2,13.0],['dipi',21.0,14.8]]},
-    {g:'g_scout2',story:true,aggro:190,leash:340,hpMul:0.8,atkMul:0.7,cond:s=>st(s)>=4,list:[['zeidao',52,16.5],['zeigong',52.5,11.5],['zeidao',50.5,16.6]]},
+    {g:'g_scout2',story:true,aggro:120,leash:300,hpMul:0.8,atkMul:0.7,cond:s=>st(s)>=4,list:[['zeidao',55,17.5],['zeigong',56.5,12.2],['zeidao',54,17.8]]}, // 20261204g：整拨再往东挪，驿站南院走动不会顺手拉到
     {g:'g_scout3',story:true,aggro:190,leash:340,hpMul:0.7,atkMul:0.6,cond:s=>st(s)>=4,list:[['zeidun',64.5,19.5],['zeigong',63,16.2],['zeidao',67,21.5]]},
     {g:'g_daoba',story:true,boss:true,cond:s=>st(s)>=5,list:[['daoba',86,14],['zeidao',80,10.5],['zeigong',91,17]]},
     // 驿站刀客（非剧情）：两人拉开，开战不再叠成一人；读档落点附近不刷（见 G.refreshSpawns）
@@ -127,7 +127,7 @@ GD.MAPS.guandao = {
     {id:'gd_bei1',x:9.5,y:14.2,label:'查看：石碑',script:'gd_bei1'},
     {id:'gd_bei2',x:52.5,y:15.2,label:'查看：石碑',script:'gd_bei2'},
   ],
-  triggers:[{id:'t_gd_enter',x:1,y:13,w:3,h:5,once:true,script:'enter_guandao'},{id:'t_daoba',x:78,y:9,w:3,h:12,once:true,cond:s=>st(s)===5,script:'daoba_pre'}],
+  triggers:[{id:'t_gd_enter',x:1,y:13,w:3,h:5,once:true,script:'enter_guandao'},{id:'t_daoba',x:74,y:0,w:7,h:32,once:true,cond:s=>st(s)===5,script:'daoba_pre'}],
 };
 
 // ======================= 山寨 =======================
