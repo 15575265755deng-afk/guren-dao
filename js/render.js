@@ -781,7 +781,7 @@ GD.paintCharLitV1 = function(ctx,img,sx,sy,sw,sh,dx,dy,dw,dh,wx,wy,lookId){
 const LITC=new Map(), _imgId=new WeakMap(); let _imgN=0;
 function imgIdOf(im){ let v=_imgId.get(im); if(!v){ v=++_imgN; _imgId.set(im,v); } return v; }
 GD.litCacheStats={hit:0,miss:0};
-GD.PLAYER_GAIN=1.10; // 20261204h：主角渲染后亮度增益 ×1.10，只作用沈砚（品质 v8 审查：1.05 暗处不够）
+GD.PLAYER_GAIN=1.12; // 20261204j：主角渲染后亮度增益 1.10→1.12，只作用沈砚（品质 v8 审查：1.05 暗处不够）
 GD.paintCharLitV2 = function(ctx,img,sx,sy,sw,sh,dx,dy,dw,dh,wx,wy,lookId){
   const C=GD.LIGHTING_CHAR;
   const A=charLightAgg(wx,wy), Ld=charLightDir(A), I=Ld.I, tx=Ld.tx, ty=Ld.ty;

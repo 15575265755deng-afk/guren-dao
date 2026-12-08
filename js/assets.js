@@ -123,7 +123,7 @@ GD.RELIT={heiyi:1,douzi:1,guwan:1,laozhou:1,player:1,daoba:1,qin:1,laisan:1,sunp
 GD.RELIT_K={};
 GD.snapW=v=>{ const q=GD._q||1; return Math.round(v*q)/q; };
 GD.HITFLASH={a:0.16,dur:0.08,rad:0.36,edgeA:0.32}; // 局部暖白；亮边更短更淡，避免整圈描边贴纸 // 受击闪：加性透明度 / 可见时长(秒) / 局部半径(帧高比) // 单个 look 的 relitK 覆盖（默认用 GD.LIGHTING_CHAR.relitK） // 美术三第一批重绘（art/prod/sprites/relit/），自带明暗
-GD.ASSET_V='20261204i'; // 同名文件更新后破缓存（含刚拉齐响度的 BGM）
+GD.ASSET_V='20261204k'; // 同名文件更新后破缓存（含刚拉齐响度的 BGM）
 GD.assetUrl=function(src){ if(!src) return src; return src+(src.indexOf('?')>=0?'&':'?')+'v='+GD.ASSET_V; };
 // 20261204g：图片下载完先在后台线程解码（img.decode），再交给游戏用；否则第一次 drawImage 时才在主线程同步解码，进新地图/新敌人第一次出场会卡一下。
 GD.preDecode=function(im){ try{ return im.decode?im.decode().catch(()=>{}):Promise.resolve(); }catch(e){ return Promise.resolve(); } };
