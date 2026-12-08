@@ -296,7 +296,7 @@ function activeTick(G,e,dt){
     e.animP=e.t<0.14?atkP('strike',e.t,0.14):atkP('recover',e.t-0.14,0.16);
     while(e.hitIdx<hits.length && e.t>=hits[e.hitIdx]){ e.hitIdx++;
       const base=U.ang(e,p); const n=a.count||1, sp=a.spread||0;
-      for(let i=0;i<n;i++){ const ang=base+(i-(n-1)/2)*sp; const off=(a.pr==='wave'||a.pr==='qi')?44:16; G.projs.push({owner:'e',kind:a.pr||'arrow',x:e.x+Math.cos(ang)*off,y:e.y-14+Math.sin(ang)*off,vx:Math.cos(ang)*a.speed,vy:Math.sin(ang)*a.speed,r:a.pr==='wave'?18:6,life:1.6,dmg:e.D.atk*(e.atkMul||1)*a.mult,src:e,ang}); }
+      for(let i=0;i<n;i++){ const ang=base+(i-(n-1)/2)*sp; const off=(a.pr==='wave'||a.pr==='qi')?44:16; const kind=a.pr||'arrow', hy=(kind==='arrow')?44:14; /* 20261204h：弓箭起点提到弓手拉弓高度（脚底上方约 44），与判定同一高度见 game.js 投射物 */ G.projs.push({owner:'e',kind,x:e.x+Math.cos(ang)*off,y:e.y-hy+Math.sin(ang)*off,vx:Math.cos(ang)*a.speed,vy:Math.sin(ang)*a.speed,r:a.pr==='wave'?18:6,life:1.6,dmg:e.D.atk*(e.atkMul||1)*a.mult,src:e,ang}); }
       A.play(e.boss&&a.pr==='dart'?'sfx_shouling_feibiao':e.boss&&(a.pr==='wave'||a.pr==='qi')?'sfx_shouling_qibo':'arrow');
     }
     if(e.t>=hits[hits.length-1]+0.15) finish();

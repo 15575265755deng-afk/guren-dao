@@ -61,14 +61,14 @@ G.refreshSpawns = function(){
     // 读档/复活落点：非剧情怪若刷在落点 9 格内，这一趟不刷，免得一读档就叠进怪堆
     if(!sp.story && G._spawnSafe){ const q=G._spawnSafe; if(sp.list.some(([,x,y])=>Math.hypot((x+.5)*T-q.x,(y+.5)*T-q.y)<9*T)){ G.spawned[sp.g]=true; continue; } }
     G.spawned[sp.g]=true;
-    for(const [t,x,y] of sp.list){ const e=GD.makeEnemy(t,(x+.5)*T,(y+.5)*T,sp.g); e.story=sp.story; if(sp.aggro) e.aggroR=sp.aggro; if(sp.leash) e.leash=sp.leash; if(sp.zone) e.zone=sp.zone; if(sp.hpMul){ e.hp=e.maxhp=Math.round(e.hp*sp.hpMul); } if(sp.atkMul) e.atkMul=sp.atkMul; G.enemies.push(e); }
+    for(const [t,x,y] of sp.list){ const e=GD.makeEnemy(t,(x+.5)*T,(y+.5)*T,sp.g); e.story=sp.story; if(sp.aggro) e.aggroR=sp.aggro; if(sp.shareR!=null) e.shareR=sp.shareR; if(sp.leash) e.leash=sp.leash; if(sp.zone) e.zone=sp.zone; if(sp.hpMul){ e.hp=e.maxhp=Math.round(e.hp*sp.hpMul); } if(sp.atkMul) e.atkMul=sp.atkMul; G.enemies.push(e); }
   }
 };
 // 20261204g：刀疤刘桥头一组在开场对白（t_daoba）之前一律不索敌、不被连带拉怪——任何路径接近都先对白+凝神
 GD.preDialogHold = o=>o.group==='g_daoba' && !(G.s&&G.s.trig&&G.s.trig.t_daoba);
 // 20261204g：连带拉怪只拉「一小撮」——同组且 130px 内（首领组仍 360，开打时整组一起上）
-GD.ALERT_R={boss:360, def:130};
-G.alertGroup = function(e){ if(GD.preDialogHold(e)) return; const R=(e.boss||G.enemies.some(o=>o.boss&&o.group===e.group&&!o.dead))?GD.ALERT_R.boss:GD.ALERT_R.def; for(const o of G.enemies){ if(o.dead||o.aggro) continue; if(GD.preDialogHold(o)) continue; if(o===e||(o.group===e.group&&U.dist(o,e)<R)){ o.aggro=true; if(o.state==='idle') o.state='chase'; o.thinkT=0.3+Math.random()*0.6; if(o.boss&&!G.bossActive){ G.bossActive=o; A.playBgm('boss'); } } } };
+GD.ALERT_R={boss:400, def:110}; // 20261204h：组内传播默认 130→110（约 3.4 格，一小撮）；首领组 360→400。刷怪表可用 shareR 按组覆盖
+G.alertGroup = function(e){ if(GD.preDialogHold(e)) return; const bossG=e.boss||G.enemies.some(o=>o.boss&&o.group===e.group&&!o.dead); const R=(e.shareR!=null)?e.shareR:(bossG?GD.ALERT_R.boss:GD.ALERT_R.def); for(const o of G.enemies){ if(o.dead||o.aggro) continue; if(GD.preDialogHold(o)) continue; if(o===e||(o.group===e.group&&U.dist(o,e)<R)){ o.aggro=true; if(o.state==='idle') o.state='chase'; o.thinkT=0.3+Math.random()*0.6; if(o.boss&&!G.bossActive){ G.bossActive=o; A.playBgm('boss'); } } } };
 G.nearestEnemy = function(p,maxD){ let best=null,bd=maxD; for(const e of G.enemies){ if(e.dead) continue; const d=U.dist(p,e); if(d<bd){bd=d;best=e;} } return best; };
 // 借鉴 game-feel（MIT）的 HitstopClock 思路：连环命中的冻结有预算上限，别把战斗卡成幻灯片
 G.addHitstop = function(v){ const room=Math.max(0.03,0.32-(G._hsAcc||0)); v=Math.min(v,room); if(v>G.hitstop){ G._hsAcc=(G._hsAcc||0)+(v-G.hitstop); G.hitstop=v; } };
@@ -359,7 +359,7 @@ G.update = function(dt){
   for(const pr of G.projs){ pr.life-=sdt; pr.x+=pr.vx*sdt; pr.y+=pr.vy*sdt;
     if(pr.kind!=='qi'&&G.map.solidPx(pr.x,pr.y+10)){ pr.life=0; pr._boom=1; }
     if(pr.owner==='p'){ for(const e of G.enemies){ if(e.dead||pr.hit.has(e)) continue; if(Math.hypot(e.x-pr.x,e.y-14-pr.y)<pr.r+e.r){ pr.hit.add(e); G.fx.impact&&G.fx.impact(e.x,e.y-14,pr.kind); G.damageEnemy(e,pr.mult,{kb:340,poise:70,guardBreak:true,from:{x:pr.x-pr.vx,y:pr.y-pr.vy},mv:'zy'}); } } }
-    else if(pr.life>0 && Math.hypot(p.x-pr.x,p.y-14-pr.y)<pr.r+p.r){ const r=G.hurtPlayer(pr.dmg,{x:pr.x-pr.vx*0.1,y:pr.y-pr.vy*0.1,kind:'proj'},true); if(r!=='dodge'){ pr.life=0; pr._boom=1; } } }
+    else if(pr.life>0 && Math.hypot(p.x-pr.x,p.y-(pr.kind==='arrow'?44:14)-pr.y)<pr.r+p.r) /* 20261204h：弓箭判定高度与出箭高度一致（-44） */{ const r=G.hurtPlayer(pr.dmg,{x:pr.x-pr.vx*0.1,y:pr.y-pr.vy*0.1,kind:'proj'},true); if(r!=='dodge'){ pr.life=0; pr._boom=1; } } }
   for(const pr of G.projs){ if(pr.life<=0&&pr._boom&&!pr._imp){ pr._imp=1; if(pr.kind!=='arrow') G.fx.impact&&G.fx.impact(pr.x,pr.y,pr.kind); } }
   G.projs=G.projs.filter(pr=>pr.life>0);
   G.fx.update(sdt);

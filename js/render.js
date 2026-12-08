@@ -781,10 +781,11 @@ GD.paintCharLitV1 = function(ctx,img,sx,sy,sw,sh,dx,dy,dw,dh,wx,wy,lookId){
 const LITC=new Map(), _imgId=new WeakMap(); let _imgN=0;
 function imgIdOf(im){ let v=_imgId.get(im); if(!v){ v=++_imgN; _imgId.set(im,v); } return v; }
 GD.litCacheStats={hit:0,miss:0};
+GD.PLAYER_GAIN=1.10; // 20261204h：主角渲染后亮度增益 ×1.10，只作用沈砚（品质 v8 审查：1.05 暗处不够）
 GD.paintCharLitV2 = function(ctx,img,sx,sy,sw,sh,dx,dy,dw,dh,wx,wy,lookId){
   const C=GD.LIGHTING_CHAR;
   const A=charLightAgg(wx,wy), Ld=charLightDir(A), I=Ld.I, tx=Ld.tx, ty=Ld.ty;
-  const ckey=imgIdOf(img)+'|'+sx+'|'+sy+'|'+sw+'|'+sh+'|'+dw+'|'+dh+'|'+lookId+'|'+I+'|'+tx+'|'+ty+'|'+(G._litStamp||'');
+  const ckey=imgIdOf(img)+'|'+sx+'|'+sy+'|'+sw+'|'+sh+'|'+dw+'|'+dh+'|'+lookId+'|'+I+'|'+tx+'|'+ty+'|'+(G._litStamp||'')+(lookId==='player'?'|g'+(GD.PLAYER_GAIN||1):''); // 20261204h：主角增益入键，改增益不会命中旧缓存
   { const hit=LITC.get(ckey); if(hit){ GD.litCacheStats.hit++; LITC.delete(ckey); LITC.set(ckey,hit); ctx.drawImage(hit,dx-2,dy-2); return; } }
   GD.litCacheStats.miss++;
   const warmK=Math.min(1,I*2.2);               // 0=月光冷，1=灯火暖
@@ -866,9 +867,13 @@ GD.paintCharLitV2 = function(ctx,img,sx,sy,sw,sh,dx,dy,dw,dh,wx,wy,lookId){
     ox.globalCompositeOperation='destination-over'; ox.fillStyle='#000'; ox.fillRect(0,0,W,H);
     ox.globalCompositeOperation='darken'; ox.fillStyle='rgb(225,225,225)'; ox.fillRect(0,0,W,H);
     ox.globalCompositeOperation='destination-in'; ox.drawImage(CAPC,0,0,W,H,0,0,W,H); ox.globalCompositeOperation='source-over'; }
-  { let c; if(LITC.size>=500){ const k0=LITC.keys().next().value; c=LITC.get(k0); LITC.delete(k0); } else c=document.createElement('canvas');
-    if(c.width!==W||c.height!==H){ c.width=W; c.height=H; } const cc=c.getContext('2d'); cc.setTransform(1,0,0,1,0,0); cc.globalCompositeOperation='source-over'; cc.globalAlpha=1; cc.clearRect(0,0,W,H); cc.drawImage(CHAR_OC,0,0); LITC.set(ckey,c); }
-  ctx.drawImage(CHAR_OC,dx-pad,dy-pad);
+  let c; { if(LITC.size>=500){ const k0=LITC.keys().next().value; c=LITC.get(k0); LITC.delete(k0); } else c=document.createElement('canvas');
+    if(c.width!==W||c.height!==H){ c.width=W; c.height=H; } const cc=c.getContext('2d'); cc.setTransform(1,0,0,1,0,0); cc.globalCompositeOperation='source-over'; cc.globalAlpha=1; cc.clearRect(0,0,W,H); if(lookId==='player'&&GD.PLAYER_GAIN&&GD.PLAYER_GAIN!==1){ // 20261204h：主角亮度 ×1.10（只对主角）。lighter 叠加自身 ×(gain-1)，等价 RGB×gain（封顶 255）；alpha 用 destination-in 保持
+      cc.globalCompositeOperation='copy'; cc.drawImage(CHAR_OC,0,0);
+      cc.globalCompositeOperation='lighter'; cc.globalAlpha=GD.PLAYER_GAIN-1; cc.drawImage(CHAR_OC,0,0); cc.globalAlpha=1;
+      cc.globalCompositeOperation='destination-in'; cc.drawImage(CHAR_OC,0,0); cc.globalCompositeOperation='source-over';
+    } else cc.drawImage(CHAR_OC,0,0); LITC.set(ckey,c); }
+  ctx.drawImage(c,dx-pad,dy-pad); // 20261204h：画缓存副本（主角已做 ×1.10 增益），不用未增益的 CHAR_OC
 };
 GD.paintCharLit = function(ctx,img,sx,sy,sw,sh,dx,dy,dw,dh,wx,wy,lookId){
   const C=GD.LIGHTING_CHAR;
