@@ -115,7 +115,7 @@ GD.MAPS.guandao = {
     {g:'g_scout1',story:true,aggro:160,leash:280,hpMul:0.55,atkMul:0.5,cond:s=>st(s)>=4,list:[['zeidao',23,12.4],['zeidao',26.2,13.0],['dipi',21.0,14.8]]},
     {g:'g_scout2',story:true,aggro:96,shareR:64,leash:300,hpMul:0.8,atkMul:0.7,cond:s=>st(s)>=4,list:[['zeidao',55.5,18.5],['zeigong',59.5,6.5],['zeidao',54,18.8]]}, // 20261204k：scout-aggro-plan-j2；20261204j：scout-aggro-plan-j；20261204g：整拨再往东挪，驿站南院走动不会顺手拉到
     {g:'g_scout3',story:true,aggro:130,shareR:130,leash:340,hpMul:0.7,atkMul:0.6,cond:s=>st(s)>=4,list:[['zeidun',64.5,19.5],['zeigong',63,16.2],['zeidao',67,21.5]]},
-    {g:'g_daoba',story:true,boss:true,shareR:400,cond:s=>st(s)>=5,list:[['daoba',86,14],['zeidao',80,10.5],['zeigong',91,17]]},
+    {g:'g_daoba',story:true,boss:true,shareR:400,cond:s=>st(s)>=5,list:[['daoba',86,14],['zeidao',80,10.5],['zeigong',92,17]]},
     // 驿站刀客（非剧情）：两人拉开，开战不再叠成一人；读档落点附近不刷（见 G.refreshSpawns）
     {g:'g_road1',aggro:95,leash:260,hpMul:0.8,atkMul:0.8,list:[['dipi',39.0,16.6]]},
     {g:'g_road1b',aggro:95,leash:260,hpMul:0.8,atkMul:0.8,list:[['dipi',48.5,16.4]]},
