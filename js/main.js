@@ -32,7 +32,10 @@ async function boot(){
   // 20261204d：进图只等「这张图」必需的素材；没下完才显示短暂的「载入中……」。其余关卡素材一直在后台下。
   const gateMap=(fn,mapOf)=>function(...a){ const id=mapOf.apply(this,a); if(!id||GD.mapReady(id)) return fn.apply(this,a);
     loadingEl.style.display=''; const self=this; return GD.ensureMap(id,30).then(()=>{ loadingEl.style.display='none'; return fn.apply(self,a); }); };
-  G.newGame=gateMap(G.newGame,()=>'qingshi');
+  { const ng0=G.newGame; G.newGame=function(...a){ const self=this; // 20261204r：新游戏先等青石镇素材 + 预建（M1），都好了就同步进；没好就显示「载入中……」等完再进
+      if(GD.mapReady('qingshi')&&GD._prewarm&&GD._prewarm.done) return ng0.apply(self,a);
+      loadingEl.style.display=''; return GD.ensureMap('qingshi',30).then(()=>GD.prewarmQingshi()).then(()=>new Promise(r=>requestAnimationFrame(()=>r()))).then(()=>{ loadingEl.style.display='none'; return ng0.apply(self,a); }); }; }
+  GD.mapCritical.then(()=>GD.prewarmQingshi());
   G.load=gateMap(G.load,slot=>{ const d=G.slotInfo(slot); return d&&d.state&&d.state.map; });
   { const fadeTo=G.fadeToMap; G.fadeToMap=function(id,tx,ty){ if(GD.mapReady(id)) return fadeTo.call(G,id,tx,ty); if(G._waitMap) return; G._waitMap=true; const m0=G.mode; G.mode='fade'; loadingEl.style.display='';
       GD.ensureMap(id,30).then(()=>{ loadingEl.style.display='none'; G._waitMap=false; G.mode=m0; fadeTo.call(G,id,tx,ty); }); }; }
@@ -56,11 +59,12 @@ async function boot(){
   GD.vsync=VS;
   // 20261204g：自动画质档（弱显卡/集显/无 GPU 加速）。进游戏后按最近 40 帧（或 1.5 秒）帧间隔判断：p75 超过刷新间隔 1.3 倍就降一档（最多 2 档，只降不升，免得来回跳）。
   // 0 档=全效果；1 档=光照/雾隔帧重算 + 最近邻放大；2 档=再关雾、天气粒子减半、内部分辨率封顶 1 倍。?q=0/1/2 可强制。
-  { const qm=/[?&]q=(\d)/.exec(location.search); GD.Q=qm?Math.max(0,Math.min(2,+qm[1])):0; GD.Q_AUTO=!qm; }
+  { const qm=/[?&]q=(\d)/.exec(location.search); GD.Q=qm?Math.max(0,Math.min(2,+qm[1])):((GD.UI&&GD.UI.isTouch)?1:(GD.Q0D!=null?GD.Q0D:1)); GD.Q_AUTO=!qm; } // 20261204r：手机低精度路径——触屏默认从 1 档起（v3 场景效果在 2 倍内部分辨率下 0 档渲染约 40ms）
   const QA={g:[],cool:0};
   function autoQ(gap,now){ if(!GD.Q_AUTO||GD.Q>=2||G.mode!=='play'||document.hidden) { QA.g.length=0; QA.t0=0; return; } if(now<QA.cool) return; if(gap>400){ QA.g.length=0; QA.t0=0; return; }
     QA.g.push(gap); QA.t0=QA.t0||now; if(QA.g.length<40&&!(QA.g.length>=10&&now-QA.t0>1500)) return; QA.t0=0; const s=QA.g.slice().sort((a,b)=>a-b), p75=s[Math.floor(s.length*0.75)]; QA.g.length=0;
-    if(p75>Math.max(VS.iv*1.3,20)){ GD.Q++; QA.cool=now+2500; if(GD.Q>=2) fit(); console.info('[画质] 自动降到 '+GD.Q+' 档（p75 帧间隔 '+p75.toFixed(1)+'ms）'); } }
+    const ivRef=(GD.UI&&GD.UI.isTouch)?Math.min(VS.iv,1000/55):VS.iv; // 20261204r：触屏上帧一直慢时 VS.iv 会学成 50ms，导致永不降档；按 ≥55Hz 刷新算
+    if(p75>Math.max(ivRef*1.3,20)){ GD.Q++; QA.cool=now+2500; if(GD.Q>=2) fit(); console.info('[画质] 自动降到 '+GD.Q+' 档（p75 帧间隔 '+p75.toFixed(1)+'ms）'); } }
   function frame(now){
     const gap=now-last; let dt=/[?&]rawdt=1\b/.test(location.search)?Math.min(0.05,gap/1000):snapDt(gap); last=now; const w0=FPS?performance.now():0;
     if(FPS){ try{ FPS.fr.push(gap); } catch(e){} } autoQ(gap,now);
@@ -68,7 +72,8 @@ async function boot(){
       if(GD.pauseLoop){ requestAnimationFrame(frame); return; }
       GD.UI.frame(dt);
       if(G.s&&G.map&&G.mode!=='title') G.update(dt);
-      if(G.map&&G.mode!=='title') G.render(ctx,dt); else drawTitleBg(ctx,now/1000);
+      // 20261204r（M1）：开场演出全屏不透明时不画被盖住的游戏层（只在演出第 1 秒后预画一帧，淡出时恢复每帧画）
+      if(G.map&&G.mode!=='title'){ const cv0=GD._cineOpaque; if(!cv0||(cv0>0.4&&((G._cineN=(G._cineN||0)+1)%6===0))){ G.render(ctx,dt); } /* 20261204s：演出被盖住期间每 6 帧暗画一帧游戏层，把贴图上传/影子轮廓/光照缓存/JIT 在演出里热好，交出控制后头几十帧不再顿 */ } else drawTitleBg(ctx,now/1000);
     }catch(e){ console.error(e); GD.lastError=String(e&&e.stack||e); }
     I.endFrame(); requestAnimationFrame(frame);
     if(FPS){ FPS.wk.push(performance.now()-w0); if(now-FPS.t0>=500){ const fr=FPS.fr.slice().sort((a,b)=>a-b), wk=FPS.wk.slice().sort((a,b)=>a-b);

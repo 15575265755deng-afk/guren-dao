@@ -123,13 +123,13 @@ GD.buildMap = function(id){
     wall(x1,y1,x2,y2,t){ const n=Math.max(Math.abs(x2-x1),Math.abs(y2-y1)); for(let k=0;k<=n;k++) set(Math.round(x1+(x2-x1)*k/n),Math.round(y1+(y2-y1)*k/n),t); },
     path(pts,width,t){ for(let p=0;p<pts.length-1;p++){ const [x1,y1]=pts[p],[x2,y2]=pts[p+1]; const n=Math.max(1,Math.ceil(Math.hypot(x2-x1,y2-y1)*2));
       for(let k=0;k<=n;k++){ const cx=x1+(x2-x1)*k/n, cy=y1+(y2-y1)*k/n; const o=Math.floor(width/2); for(let j=-o;j<width-o;j++) for(let i=-o;i<width-o;i++) set(Math.round(cx)+i,Math.round(cy)+j,t);} } },
-    prop(kind,x,y,o){ o=o||{}; const d=GD.PROPDEFS[kind]; const pr={kind,x,y,fw:d.fw,fh:d.fh,label:o.label,color:o.color,broken:o.broken,text:o.text,ang:o.ang||0,flip:!!o.flip,solid:o.solid!==false}; props.push(pr); if(pr.solid) mark(x,y,d.fw,d.fh); return pr; },
+    prop(kind,x,y,o){ o=o||{}; const d=GD.PROPDEFS[kind]; const pr={kind,x,y,fw:d.fw,fh:d.fh,img:o.img,label:o.label,labelDy:o.labelDy,color:o.color,broken:o.broken,text:o.text,ang:o.ang||0,flip:!!o.flip,solid:o.solid!==false}; props.push(pr); if(pr.solid) mark(x,y,d.fw,d.fh); return pr; },
     house(kind,x,y,label){ return B.prop(kind,x,y,{label}); },
     gate(gid,x,y,open,vertical,kind){ gates.push({id:gid,x,y,w:vertical?1:3,h:vertical?3:1,open,vertical:!!vertical}); },
     decal(kind,x,y,o){ o=o||{}; decals.push({kind,x,y,ang:o.ang||0,flip:!!o.flip,a:o.a==null?1:o.a}); },
     trees(x,y,ww,hh,n,kinds){
       // 20261204n：有冻结数据（js/data_trees.js）的地图按坐标种树，不再用共享随机序列（否则改出生点会让树整张图重排）
-      const fx=GD.FIXED_TREES&&GD.FIXED_TREES[id]; if(fx){ const L=fx[treeCall++]||[]; for(const [k,tx,ty] of L) B.prop(k,tx,ty); return; }
+      const fx=GD.FIXED_TREES&&GD.FIXED_TREES[id]; if(fx){ const L=fx[treeCall++]||[]; for(const [k,tx,ty,im] of L) B.prop(k,tx,ty,im?{img:im}:undefined); return; } // 20261209 美术二：第 4 项=树种变体图
       let tries=0,placed=0;
       while(placed<n&&tries<n*30){ tries++;
         const tx=x+Math.floor(rng()*ww), ty=y+Math.floor(rng()*hh);
@@ -340,7 +340,7 @@ GD.blockRoofs = function(M){
   (D.npcs||[]).forEach(n=>pts.push([n.x,n.y])); (D.chests||[]).forEach(c=>pts.push([c.x,c.y])); (D.acts||[]).forEach(a=>pts.push([a.x,a.y]));
   (D.exits||[]).forEach(e=>pts.push([e.x+e.w/2,e.y+e.h/2]));
   for(const pr of M.props){
-    if(!pr.kind||!pr.kind.startsWith('house')) continue;
+    if(!pr.kind||!(pr.kind.startsWith('house')||(pr.kind==='hall'&&M.id==='qingshi'))) continue;
     const d=GD.PROPDEFS[pr.kind]; if(!d) continue;
     const foot=(pr.y+pr.fh)*T, top=foot-(d.ih||pr.fh*T);
     M.roofs.push({x0:pr.x*T, x1:(pr.x+pr.fw)*T, top, fy:pr.y*T, foot});
@@ -387,7 +387,7 @@ GD.findPath = function(M,from,to,o){
   let sx=Math.floor(from.x/T), sy=Math.floor(from.y/T), gx=Math.floor(to.x/T), gy=Math.floor(to.y/T);
   gx=U.clamp(gx,0,w-1); gy=U.clamp(gy,0,h-1);
   const x0=Math.max(0,Math.min(sx,gx)-margin), x1=Math.min(w-1,Math.max(sx,gx)+margin), y0=Math.max(0,Math.min(sy,gy)-margin), y1=Math.min(h-1,Math.max(sy,gy)+margin);
-  const bw=x1-x0+1, bh=y1-y0+1, N=bw*bh; const free=(x,y)=>x>=x0&&x<=x1&&y>=y0&&y<=y1&&!M.solidAt(x,y);
+  const bw=x1-x0+1, bh=y1-y0+1, N=bw*bh; const fat=!!o.fat; const free=(x,y)=>x>=x0&&x<=x1&&y>=y0&&y<=y1&&!M.solidAt(x,y)&&(!fat||(!M.solidAt(x-1,y)&&!M.solidAt(x+1,y))); // 20261204s：o.fat——体宽 >32px（首领 r=18）的单位，两侧邻格也要空才算能走（一格宽的窄巷过不去）
   if(!free(gx,gy)){ // 目标格不可走：找最近的可走格
     let best=null,bd=1e9; for(let j=-2;j<=2;j++) for(let i=-2;i<=2;i++){ if(free(gx+i,gy+j)){ const d=i*i+j*j; if(d<bd){bd=d;best=[gx+i,gy+j];} } }
     if(!best) return null; gx=best[0]; gy=best[1]; }

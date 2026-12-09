@@ -37,7 +37,7 @@ button{background:none;border:0;color:inherit}
 .hud-face{
   border:1.5px solid rgba(240,197,122,.75);
   border-radius:2px;
-  background:#0c1016 url("../assets/portraits/player.png") center 14% / cover no-repeat;
+  background:#0c1016 url("../assets/portraits/player.png?v=20261204w") center 14% / cover no-repeat;
   box-shadow:0 0 0 1px rgba(20,14,8,.9), inset 0 0 0 1px rgba(12,10,8,.7);
 }
 .hud-face .por-ph{background:none!important;opacity:0}
@@ -749,3 +749,18 @@ body:has(#dlg:not(.hidden)) .hud-bottom{visibility:hidden}
 body:has(#banner.show) .mini-name{opacity:0}
 /* 任务文字换行均衡，不再单字落行 */
 .quest-track{text-wrap:balance}
+
+/* 20261204s：淡出中的 toast 不占版面（屏上最多 2 条，淡出那 0.5 秒也不顶出第 3 条） */
+#toasts .toast.out{position:absolute !important}
+
+/* 20261204s（品质 r §7，nice to have）：标题加点动态——细雨两层（CSS 位移，不占主线程）+ 灯笼光晕摇晃/闪烁 */
+.title-screen{overflow:hidden}
+.title-fx{position:absolute;left:0;top:0;width:960px;height:540px;pointer-events:none;overflow:hidden;z-index:0}
+.title-box{position:relative;z-index:2}
+.title-fx .tr{position:absolute;left:-60px;top:-300px;width:1100px;height:1000px;will-change:transform;animation:trfall linear infinite}
+.title-fx .tr1{background-image:url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%22220%22 height=%22300%22%3E%3Cg stroke=%22rgb%28190%2C208%2C232%29%22 stroke-opacity=%220.34%22 stroke-width=%221%22 stroke-linecap=%22round%22%3E%3Cline x1=%2271%22 y1=%2245%22 x2=%2267%22 y2=%2270%22/%3E%3Cline x1=%2216%22 y1=%22161%22 x2=%2212%22 y2=%22182%22/%3E%3Cline x1=%2213%22 y1=%22152%22 x2=%2210%22 y2=%22169%22/%3E%3Cline x1=%2295%22 y1=%2221%22 x2=%2292%22 y2=%2238%22/%3E%3Cline x1=%2293%22 y1=%22248%22 x2=%2290%22 y2=%22266%22/%3E%3Cline x1=%2249%22 y1=%22188%22 x2=%2244%22 y2=%22217%22/%3E%3Cline x1=%22127%22 y1=%22119%22 x2=%22122%22 y2=%22149%22/%3E%3Cline x1=%2210%22 y1=%22258%22 x2=%227%22 y2=%22278%22/%3E%3Cline x1=%2232%22 y1=%2235%22 x2=%2228%22 y2=%2256%22/%3E%3Cline x1=%22180%22 y1=%2254%22 x2=%22175%22 y2=%2278%22/%3E%3Cline x1=%22141%22 y1=%22112%22 x2=%22136%22 y2=%22135%22/%3E%3Cline x1=%2214%22 y1=%2218%22 x2=%2210%22 y2=%2237%22/%3E%3Cline x1=%22150%22 y1=%22128%22 x2=%22146%22 y2=%22149%22/%3E%3Cline x1=%22129%22 y1=%22136%22 x2=%22125%22 y2=%22156%22/%3E%3Cline x1=%22175%22 y1=%22210%22 x2=%22171%22 y2=%22229%22/%3E%3Cline x1=%22126%22 y1=%22158%22 x2=%22121%22 y2=%22186%22/%3E%3Cline x1=%22160%22 y1=%2286%22 x2=%22155%22 y2=%22116%22/%3E%3Cline x1=%2226%22 y1=%22125%22 x2=%2221%22 y2=%22152%22/%3E%3Cline x1=%2233%22 y1=%22147%22 x2=%2230%22 y2=%22163%22/%3E%3Cline x1=%22147%22 y1=%22229%22 x2=%22143%22 y2=%22253%22/%3E%3Cline x1=%22193%22 y1=%2294%22 x2=%22188%22 y2=%22120%22/%3E%3Cline x1=%22131%22 y1=%22174%22 x2=%22127%22 y2=%22196%22/%3E%3Cline x1=%22185%22 y1=%22283%22 x2=%22181%22 y2=%22306%22/%3E%3Cline x1=%22185%22 y1=%22-17%22 x2=%22181%22 y2=%226%22/%3E%3Cline x1=%22146%22 y1=%2218%22 x2=%22141%22 y2=%2244%22/%3E%3Cline x1=%22142%22 y1=%22298%22 x2=%22137%22 y2=%22325%22/%3E%3Cline x1=%22142%22 y1=%22-2%22 x2=%22137%22 y2=%2225%22/%3E%3Cline x1=%2263%22 y1=%22116%22 x2=%2258%22 y2=%22141%22/%3E%3Cline x1=%225%22 y1=%22139%22 x2=%222%22 y2=%22157%22/%3E%3Cline x1=%2226%22 y1=%2218%22 x2=%2221%22 y2=%2244%22/%3E%3Cline x1=%2228%22 y1=%2274%22 x2=%2225%22 y2=%2296%22/%3E%3Cline x1=%22192%22 y1=%2224%22 x2=%22188%22 y2=%2246%22/%3E%3C/g%3E%3C/svg%3E");background-size:220px 300px;animation-duration:.9s}
+.title-fx .tr2{background-image:url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%22300%22 height=%22360%22%3E%3Cg stroke=%22rgb%28190%2C208%2C232%29%22 stroke-opacity=%220.2%22 stroke-width=%221.4%22 stroke-linecap=%22round%22%3E%3Cline x1=%2249%22 y1=%22248%22 x2=%2243%22 y2=%22285%22/%3E%3Cline x1=%22144%22 y1=%2278%22 x2=%22137%22 y2=%22118%22/%3E%3Cline x1=%22242%22 y1=%22184%22 x2=%22236%22 y2=%22219%22/%3E%3Cline x1=%2271%22 y1=%221%22 x2=%2265%22 y2=%2233%22/%3E%3Cline x1=%22176%22 y1=%2225%22 x2=%22168%22 y2=%2265%22/%3E%3Cline x1=%2270%22 y1=%2284%22 x2=%2265%22 y2=%22109%22/%3E%3Cline x1=%22299%22 y1=%22266%22 x2=%22292%22 y2=%22307%22/%3E%3Cline x1=%22185%22 y1=%2212%22 x2=%22179%22 y2=%2243%22/%3E%3Cline x1=%22149%22 y1=%2242%22 x2=%22142%22 y2=%2285%22/%3E%3Cline x1=%22111%22 y1=%2256%22 x2=%22103%22 y2=%2296%22/%3E%3Cline x1=%2237%22 y1=%22334%22 x2=%2232%22 y2=%22367%22/%3E%3Cline x1=%2237%22 y1=%22-26%22 x2=%2232%22 y2=%227%22/%3E%3Cline x1=%22166%22 y1=%22123%22 x2=%22160%22 y2=%22157%22/%3E%3Cline x1=%2256%22 y1=%2213%22 x2=%2249%22 y2=%2255%22/%3E%3Cline x1=%2270%22 y1=%22281%22 x2=%2265%22 y2=%22309%22/%3E%3Cline x1=%22291%22 y1=%22322%22 x2=%22284%22 y2=%22361%22/%3E%3Cline x1=%22291%22 y1=%22-38%22 x2=%22284%22 y2=%221%22/%3E%3Cline x1=%22229%22 y1=%22209%22 x2=%22222%22 y2=%22248%22/%3E%3C/g%3E%3C/svg%3E");background-size:300px 360px;animation-duration:.62s;opacity:.8}
+@keyframes trfall{from{transform:translate(0,0)}to{transform:translate(-8px,300px)}}
+.title-fx .tl{position:absolute;width:64px;height:64px;margin:-32px 0 0 -32px;border-radius:50%;background:radial-gradient(circle,rgba(255,150,70,.55) 0,rgba(255,110,40,.22) 38%,rgba(255,90,30,0) 70%);mix-blend-mode:screen;transform-origin:50% -60%;animation:tlsway 3.4s ease-in-out infinite}
+.title-fx .tl.s{width:40px;height:40px;margin:-20px 0 0 -20px}
+@keyframes tlsway{0%,100%{transform:rotate(-3deg) scale(1);opacity:.85}30%{opacity:1}50%{transform:rotate(3deg) scale(1.08);opacity:.75}75%{opacity:.95}}

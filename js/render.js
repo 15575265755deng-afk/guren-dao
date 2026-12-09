@@ -132,7 +132,7 @@ function drawFX(ctx,below){
     ctx.restore(); }
 }
 // ---------- 天气/氛围 ----------
-const WEATHER = {qingshi:'petal',guandao:'leaf',shanzhai:'ember',dukou:'mist',jiuci:'snow'};
+const WEATHER = {qingshi:'rain',guandao:'leaf',shanzhai:'ember',dukou:'mist',jiuci:'snow'};
 function mist(ctx,dt){ // 贴地的冷色薄雾，慢慢飘；青石镇略密，旧祠少一点以免冲淡庭院灯火
   const want=G.map&&G.map.id==='qingshi'?12:G.map&&G.map.id==='jiuci'?5:7;
   const M=G.mist||(G.mist=[]); if(M.length>want) M.length=want;
@@ -214,7 +214,7 @@ function pjGround(ctx,M){ const R=GD.R||1, P=GD.PJ, H=GD.H, W=GD.W, bh=P.band||(
 // 做法：低分辨率光照层（屏幕空间，1/2 分辨率）= 冷蓝环境色 + 暗角，再用 lighter 叠暖色/冷色光池；
 // 整层 multiply 压到画面上，再用 lighter 加一点柔和光晕、screen 抬一层墨青（#122033）让黑不死。
 const LIGHTCFG = { // amb: multiply 环境色（越小越暗）；lift: screen 抬黑色；vig: 暗角强度；glow: 光晕倍率
-  qingshi:{amb:[86,90,118],lift:'#121820',vig:0.5,glow:1.18}, // 环境少一点青，灯更暖，石板不那么平蓝
+  qingshi:{amb:[60,66,98],lift:'#0e141e',vig:0.62,glow:1.12}, // 20261209 美术二 first-impression：环境再压暗，让主光（客栈）成为唯一焦点 // 环境少一点青，灯更暖，石板不那么平蓝
   guandao:{amb:[124,108,136],lift:'#1c1828',vig:0.45,glow:1.0}, // 黄昏
   shanzhai:{amb:[116,102,124],lift:'#24182c',vig:0.40,glow:0.86}, // 整体略提、火把光晕收，避免寨里太黑、火心炙爆
   dukou:{amb:[90,100,132],lift:'#101c28',vig:0.45,glow:1.0},
@@ -266,7 +266,7 @@ function buildLights(M){ // 地图的固定光源（世界像素坐标），每�
       out.push({x:bx+24,y:by-2,r:30,i:0.25,type:'chill',sq:0.55,ph:Math.random()*7});
       continue;
     }
-    const key=lightKey(pr); const himg=GD.propImg(pr); const hasImg=!!himg; const sp=hasImg&&(spots[key]||spots[pr.kind]); const ih=(himg&&(himg.naturalHeight||himg.height))||d.ih;
+    const key=(pr.img&&spots[pr.img])?pr.img:lightKey(pr); /* 20261209 美术二：变体图有自己的光点表（熄灯屋=空表） */ const himg=GD.propImg(pr); const hasImg=!!himg; const sp=hasImg&&(spots[key]||spots[pr.kind]); const ih=(himg&&(himg.naturalHeight||himg.height))||d.ih;
     if(sp&&sp.length){ const lamp=LAMP_KINDS[key]||LAMP_KINDS[pr.kind];
       if(CANDLE_KINDS[pr.kind]){ // 烛台/供桌：每点一小团暖光 + 整件物品一团很轻的地面溢光
         const cx=bx+(sp.reduce((a,q)=>a+q[0],0)/sp.length);
@@ -278,8 +278,11 @@ function buildLights(M){ // 地图的固定光源（世界像素坐标），每�
       for(const q of sp) out.push(lamp?{x:bx+q[0],y:by-ih+q[1],gy:by-4,r:130,i:1.4,type:pr.kind==='brazier'?'fire':'lamp',ph:Math.random()*7}:{x:bx+q[0],y:by-ih+q[1],r:34+Math.min(24,q[2]*0.28),i:q[2]>=100?0.9:0.7,type:'win',ph:Math.random()*7});
       if(pr.kind.startsWith('house')||pr.kind==='hall') out.push({x:bx+d.fw*16,y:by+10,r:d.fw*30,i:0.42,type:'spill',sq:0.6,ph:Math.random()*7}); // 屋里透出来洒在门前地上的光
     } else if(PH_LAMP[pr.kind]){ const q=PH_LAMP[pr.kind]; if(q[4]!=='win') out.push({x:bx+q[0],y:by-6,r:105,i:1.15,type:'spill',sq:0.55,ph:Math.random()*7}); out.push({x:bx+q[0],y:by+q[1],gy:by-4,r:q[2],i:q[3],type:q[4],ph:Math.random()*7}); }
+    if(M.id==='guandao'&&(pr.kind==='brazier'||pr.kind==='gouhuo')){ // 20261204p：官道火边受光环压暗（火光环.md 方案2）：fire/lamp i 1.4→0.98，spill i 1.15→0.69，光晕 ×0.5
+      for(let i=n0;i<out.length;i++){ const l=out[i]; if(l.type==='spill') l.i*=0.6; else if(l.type==='fire'||l.type==='lamp'){ l.i*=0.7; l.gm=0.5; } } }
     if(M.id==='jiuci'&&pr.kind==='lantern'){ const dim=pr.x>=28?0.55:0.8; for(let i=n0;i<out.length;i++) out[i].i*=dim; } // 旧祠右侧灯笼附近偏亮，东侧多压一些
   }
+  if(GD.extraLights) GD.extraLights(M,out); // 20261209 美术二：按地图压灯/补主光/月光（js/data_scenefx.js）
   return out;
 }
 function flick(l,t){ const p=l.ph;
@@ -290,11 +293,11 @@ function flick(l,t){ const p=l.ph;
 const _hexC={}; function hexRGB(h){ if(_hexC[h]) return _hexC[h]; let x=h.replace('#',''); if(x.length===3) x=x.split('').map(c=>c+c).join(''); return _hexC[h]=[0,2,4].map(i=>parseInt(x.substr(i,2),16)); }
 function lighting(ctx,cx,cy,Z,t){
   const id=G.map.id, st=G.s.q.main||0; let C=LIGHTCFG[id]||LIGHTCFG.qingshi;
-  if(id==='qingshi'&&st>=13&&st<99) C={amb:[68,74,100],lift:'#0c141e',vig:0.55,glow:1.1}; // 顾家出事以后的夜更深
+  if(id==='qingshi'&&st>=13&&st<99) C={amb:[58,64,96],lift:'#0a1018',vig:0.66,glow:1.1}; /* 20261209 美术二 v2：比新基准更暗 */ // 顾家出事以后的夜更深
   const lights=G.map._lights||(G.map._lights=buildLights(G.map));
   const W=LC.width, H=LC.height, k=W/GD.W;
   // 20261204g：画质档 GD.Q（自动/?q=）：≥1 时光照图隔帧重算（灯火闪烁 30Hz），放大合成用最近邻
-  const Q=GD.Q||0, fno=(G.rt&&G.rt.frame)||0, reuse=Q>=1&&!GD.LIGHT_LEGACY&&LC._key===id+'|'+st&&(fno&1)&&LC._fr===fno-1;
+  const Q=GD.Q||0, fno=(G.rt&&G.rt.frame)||0, reuse=Q>=1&&!GD.pauseLoop&&!GD.LIGHT_LEGACY&&LC._key===id+'|'+st&&(fno&1)&&LC._fr===fno-1;
   if(reuse){ ctx.save(); ctx.imageSmoothingEnabled=false; ctx.globalCompositeOperation='multiply'; ctx.drawImage(LC,0,0,GD.W,GD.H); ctx.globalCompositeOperation='lighter'; ctx.drawImage(GLC,0,0,GD.W,GD.H); ctx.restore(); ctx.imageSmoothingEnabled=false; G._glowPunched=GD.GLOW_PUNCH!==false; return; }
   LC._key=id+'|'+st; LC._fr=fno;
   // 20261204g：画质 ≥1 档光照图在 240×135 上画（灯多的青石镇一屏 80+ 盏），再平滑放大到 480×270
@@ -312,7 +315,7 @@ function lighting(ctx,cx,cy,Z,t){
   ctx.globalCompositeOperation='multiply'; ctx.drawImage(LC,0,0,GD.W,GD.H);
   ctx.globalCompositeOperation='screen'; ctx.fillStyle=C.lift; ctx.fillRect(0,0,GD.W,GD.H);
   ctx.globalCompositeOperation='lighter';
-  for(const [l,sx,sy,rr,f] of vis){ if(l.type==='chill'){ const sq=l.sq||1, r2=rr*0.7; ctx.globalAlpha=0.2*C.glow*f; ctx.drawImage(SPR_CHILL,sx-r2,sy-r2*sq,r2*2,r2*2*sq); continue; } if(l.type==='spill'){ const sq=l.sq||1, r2=rr*0.9; ctx.globalAlpha=0.36*C.glow*f*Math.min(1,(l.i||1)/1.15); ctx.drawImage(SPR_GLOW,sx-r2,sy-r2*sq,r2*2,r2*2*sq); continue; } const g=(l.type==='win'?0.22:0.55)*C.glow*f, r2=rr*(l.type==='win'?0.75:0.62); ctx.globalAlpha=g; ctx.drawImage(SPR_GLOW,sx-r2,sy-r2,r2*2,r2*2); }
+  for(const [l,sx,sy,rr,f] of vis){ if(l.type==='chill'){ const sq=l.sq||1, r2=rr*0.7; ctx.globalAlpha=0.2*C.glow*f; ctx.drawImage(SPR_CHILL,sx-r2,sy-r2*sq,r2*2,r2*2*sq); continue; } if(l.type==='spill'){ const sq=l.sq||1, r2=rr*0.9; ctx.globalAlpha=0.36*C.glow*f*Math.min(1,(l.i||1)/1.15); ctx.drawImage(SPR_GLOW,sx-r2,sy-r2*sq,r2*2,r2*2*sq); continue; } const g=(l.type==='win'?0.22:0.55)*C.glow*f*(l.gm!=null?l.gm:1), r2=rr*(l.type==='win'?0.75:0.62); ctx.globalAlpha=g; ctx.drawImage(SPR_GLOW,sx-r2,sy-r2,r2*2,r2*2); }
   for(const [l,sx,sy,rr,f] of vis){ if(l.type!=='lamp'&&l.type!=='fire') continue; const gx=sx, gy=(GD.PJ.on?GD.proj(l.x,l.gy).Y:(l.gy-cy)*Z)+22*Z; ctx.globalAlpha=0.34*C.glow*f*Math.min(1,(l.i||1)/1.4); ctx.drawImage(SPR_GLOW,gx-14*Z,gy-40*Z,28*Z,90*Z); } // 湿石板上的灯笼倒影
   ctx.restore(); ctx.imageSmoothingEnabled=false;
   } else {
@@ -320,7 +323,7 @@ function lighting(ctx,cx,cy,Z,t){
   const Lc=hexRGB(C.lift); LXt.globalCompositeOperation='multiply'; LXt.fillStyle='rgb('+(255-Lc[0])+','+(255-Lc[1])+','+(255-Lc[2])+')'; LXt.fillRect(0,0,Wt,Ht); LXt.globalCompositeOperation='source-over';
   if(small){ LX.setTransform(1,0,0,1,0,0); LX.globalAlpha=1; LX.globalCompositeOperation='copy'; LX.imageSmoothingEnabled=true; LX.drawImage(LCS,0,0,W,H); LX.globalCompositeOperation='source-over'; }
   const g=small?GLXS:GLX; g.setTransform(1,0,0,1,0,0); g.globalCompositeOperation='source-over'; g.globalAlpha=1; g.clearRect(0,0,Wt,Ht); g.setTransform(kt,0,0,kt,0,0); g.imageSmoothingEnabled=true; g.globalCompositeOperation='lighter';
-  for(const [l,sx,sy,rr,f] of vis){ if(l.type==='chill'){ const sq=l.sq||1, r2=rr*0.7; g.globalAlpha=0.2*C.glow*f; g.drawImage(SPR_CHILL,sx-r2,sy-r2*sq,r2*2,r2*2*sq); continue; } if(l.type==='spill'){ const sq=l.sq||1, r2=rr*0.9; g.globalAlpha=0.36*C.glow*f*Math.min(1,(l.i||1)/1.15); g.drawImage(SPR_GLOW,sx-r2,sy-r2*sq,r2*2,r2*2*sq); continue; } const ga=(l.type==='win'?0.22:0.55)*C.glow*f, r2=rr*(l.type==='win'?0.75:0.62); g.globalAlpha=ga; g.drawImage(SPR_GLOW,sx-r2,sy-r2,r2*2,r2*2); }
+  for(const [l,sx,sy,rr,f] of vis){ if(l.type==='chill'){ const sq=l.sq||1, r2=rr*0.7; g.globalAlpha=0.2*C.glow*f; g.drawImage(SPR_CHILL,sx-r2,sy-r2*sq,r2*2,r2*2*sq); continue; } if(l.type==='spill'){ const sq=l.sq||1, r2=rr*0.9; g.globalAlpha=0.36*C.glow*f*Math.min(1,(l.i||1)/1.15); g.drawImage(SPR_GLOW,sx-r2,sy-r2*sq,r2*2,r2*2*sq); continue; } const ga=(l.type==='win'?0.22:0.55)*C.glow*f*(l.gm!=null?l.gm:1), r2=rr*(l.type==='win'?0.75:0.62); g.globalAlpha=ga; g.drawImage(SPR_GLOW,sx-r2,sy-r2,r2*2,r2*2); }
   for(const [l,sx,sy,rr,f] of vis){ if(l.type!=='lamp'&&l.type!=='fire') continue; const gx=sx, gy=(GD.PJ.on?GD.proj(l.x,l.gy).Y:(l.gy-cy)*Z)+22*Z; g.globalAlpha=0.34*C.glow*f*Math.min(1,(l.i||1)/1.4); g.drawImage(SPR_GLOW,gx-14*Z,gy-40*Z,28*Z,90*Z); } // 湿石板上的灯笼倒影
   g.globalAlpha=1; if(small){ GLX.setTransform(1,0,0,1,0,0); GLX.globalAlpha=1; GLX.globalCompositeOperation='copy'; GLX.imageSmoothingEnabled=true; GLX.drawImage(GLCS,0,0,W,H); GLX.globalCompositeOperation='source-over'; }
   if(vis.length&&GD.GLOW_PUNCH!==false) punchChars(GLX,k);
@@ -347,20 +350,31 @@ function hookMaskCtx(c){
 // 只保留人物轮廓（destination-in），再用 darken 盖回主画布：结果 = min(原色, 0.55·原色+49.5) —— 亮于 110 的通道按原曲线压下，暗部不变。
 // 与原版差异：原版按 RGB 最大通道等比缩（保色相），这里逐通道压，暖色高光会略微偏淡一点。GD.HICLAMP_READBACK=true 可切回旧算法对照。
 const HIC={T:document.createElement('canvas'),M:document.createElement('canvas')};
+// 20261204r（品质 q 抽查 §6）：火边月白衣 L* 到 94–98，原因：①GLOW_PUNCH 打开时 _glowPunched=true，这一步整段被跳过；②营地中心离火 >reach 时 nearestCharLight 为空也跳过。
+// 改：HICLAMP_FORCE=true（不管 punch 都压）、主角总是参与（HICLAMP_PLAYER）、膝点 110→150 只压高光不动中间调、上限 190→168（≈L*68.5）。
+GD.HICLAMP_KNEE=150; GD.HICLAMP_CAP=168; GD.HICLAMP_MINW=0.22; GD.HICLAMP_PLAYER=true; GD.HICLAMP_FORCE=true; GD.HICLAMP_LOW=!/[?&]hicsoft=1\b/.test(location.search); /* 20261204s：桌面也走硬封顶（不再把主画布拷进 T 再 multiply/lighter 合成，品质 r 审：镇上每帧 hiclamp 5ms）；?hicsoft=1 回到 r 的软膝点算法对照 */ // 触屏走低精度硬封顶（见 clampBox）
 function clampCharHighlightsGPU(ctx,cx,cy,Z){
   const list=G._sortList||[]; if(!list.length) return;
-  const R=GD.R||1, cv=ctx.canvas, W=cv.width, H=cv.height, knee=110, cap=190, sl=(cap-knee)/(255-knee), off=knee*(1-sl);
+  const R=GD.R||1, cv=ctx.canvas, W=cv.width, H=cv.height, knee=GD.HICLAMP_KNEE, cap=GD.HICLAMP_CAP, sl=(cap-knee)/(255-knee), off=knee*(1-sl);
   let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9; const items=[];
   for(const it of list){ if(!it.body||!it.occlude||it.ax==null) continue;
-    { const nl=nearestCharLight(it.ax,it.ay); if(!nl||nl.w<0.22) continue; } // 只压离火/灯近的人（远处的人本来就不会过曝）
+    { const isP=GD.HICLAMP_PLAYER&&G.p&&it.ax===G.p.x&&it.ay===G.p.y; const nl=nearestCharLight(it.ax,it.ay); if(!isP&&(!nl||nl.w<GD.HICLAMP_MINW)) continue; } /* 20261204r：主角在任何有火/灯的画面里都压（营地中心离火 4 格时 nearestCharLight 为空，月白衣仍到 L*73） */ // 只压离火/灯近的人（远处的人本来就不会过曝）
     const _q=GD.PJ.on?GD.proj(it.ax,it.ay):{X:(it.ax-cx)*Z,Y:(it.ay-cy)*Z}; const bx0=Math.floor(_q.X*R-60*Z*R), by0=Math.floor(_q.Y*R-140*Z*R), bx1=bx0+Math.ceil(120*Z*R), by1=Math.ceil(_q.Y*R+10*Z*R);
-    if(bx1<0||by1<0||bx0>W||by0>H) continue; items.push(it); x0=Math.min(x0,bx0); y0=Math.min(y0,by0); x1=Math.max(x1,bx1); y1=Math.max(y1,by1); }
-  if(!items.length) return; x0=Math.max(0,x0); y0=Math.max(0,y0); x1=Math.min(W,x1); y1=Math.min(H,y1); const w=x1-x0, h=y1-y0; if(w<2||h<2) return;
+    if(bx1<0||by1<0||bx0>W||by0>H) continue; items.push({its:[it],x0:bx0,y0:by0,x1:bx1,y1:by1}); }
+  if(!items.length) return;
+  // 20261204r（手机性能）：不再把所有人并成一个大框（主角 + 远处火边的人会并成近全屏读回），按人分框，框相交才合并
+  for(let k=0;k<items.length;k++){ for(let j=k+1;j<items.length;j++){ const a=items[k], b=items[j]; if(a.x0<b.x1&&b.x0<a.x1&&a.y0<b.y1&&b.y0<a.y1){ a.its.push(...b.its); a.x0=Math.min(a.x0,b.x0); a.y0=Math.min(a.y0,b.y0); a.x1=Math.max(a.x1,b.x1); a.y1=Math.max(a.y1,b.y1); items.splice(j,1); j=k; } } }
+  for(const B of items) clampBox(ctx,cv,B.its,Math.max(0,B.x0),Math.max(0,B.y0),Math.min(W,B.x1),Math.min(H,B.y1),R,Z,cx,cy,sl,off);
+}
+function clampBox(ctx,cv,items,x0,y0,x1,y1,R,Z,cx,cy,sl,off){ const cap=GD.HICLAMP_CAP; const w=x1-x0, h=y1-y0; if(w<2||h<2) return;
   const T=HIC.T, M=HIC.M; if(T.width<w||T.height<h){ T.width=M.width=Math.max(T.width,w); T.height=M.height=Math.max(T.height,h); }
   const tx=T.getContext('2d'), mx=M.getContext('2d'); const C=GD.LIGHTING_CHAR, prev=C&&C.off; if(C) C.off=true;
   mx.setTransform(1,0,0,1,0,0); mx.globalCompositeOperation='source-over'; mx.clearRect(0,0,w,h); mx.imageSmoothingEnabled=false;
   for(const it of items){ if(GD.PJ.on&&it.M){ const m=it.M; mx.setTransform(m.a,m.b,m.c,m.d,m.e-x0,m.f-y0); } else mx.setTransform(R*Z,0,0,R*Z,-cx*R*Z-x0,-cy*R*Z-y0); it.occlude(mx); }
   if(C) C.off=prev;
+  if(GD.HICLAMP_LOW){ // 20261204r 手机低精度路径：不读回主画布（读回会把整帧 GPU 工作压到主线程，手机模拟每帧 +15ms），改成按人形遮罩硬封顶到 cap（只压 >cap 的像素，cap 以下不变）
+    const c=Math.round(cap); mx.setTransform(1,0,0,1,0,0); mx.globalCompositeOperation='source-in'; mx.fillStyle='rgb('+c+','+c+','+c+')'; mx.fillRect(0,0,w,h); mx.globalCompositeOperation='source-over';
+    ctx.save(); ctx.setTransform(1,0,0,1,0,0); ctx.globalAlpha=1; ctx.globalCompositeOperation='darken'; ctx.imageSmoothingEnabled=false; ctx.drawImage(M,0,0,w,h,x0,y0,w,h); ctx.restore(); return; }
   tx.setTransform(1,0,0,1,0,0); tx.globalAlpha=1; tx.globalCompositeOperation='copy'; tx.drawImage(cv,x0,y0,w,h,0,0,w,h);
   const g=Math.round(sl*255), o=Math.round(off);
   tx.globalCompositeOperation='multiply'; tx.fillStyle='rgb('+g+','+g+','+g+')'; tx.fillRect(0,0,w,h);
@@ -620,6 +634,10 @@ function silFor(lookId,anim,dir,f){
   x.globalCompositeOperation='source-in'; x.fillStyle='#0b0d16'; x.fillRect(0,0,look.fw,look.fh);
   SIL.set(key,c); return c;
 }
+// 20261204r（品质 q 抽查 M1）：标题页空闲期预建——地图固定光源、补边地面、角色影子轮廓，首帧不再现建
+GD.warmMap=function(M){ if(!M) return; if(!M._lights) M._lights=buildLights(M); try{ if(GD.PJ&&GD.PJ.on&&M.ground) pjPadGround(M); }catch(e){} };
+GD.warmSil=function(ids){ for(const id of ids){ const look=GD.LOOKS[id]; if(!look||!GD.IMG['spr_'+id]) continue; const set=GD.animSet(look);
+  for(const anim of ['idle','walk']){ if(!set[anim]) continue; for(let d=0;d<8;d++){ for(let f=0;f<4;f++){ try{ silFor(id,anim,d,f); }catch(e){} } } } } };
 function actorShadowV3(ctx,lookId,x,y,o){
   const C=GD.LIGHTING_CHAR, {look,sc,bw}=charBodyW(lookId); o=o||{};
   const z=o.z||0, aMul=z>0?Math.max(0.4,1-z/90):1;
@@ -781,11 +799,12 @@ GD.paintCharLitV1 = function(ctx,img,sx,sy,sw,sh,dx,dy,dw,dh,wx,wy,lookId){
 const LITC=new Map(), _imgId=new WeakMap(); let _imgN=0;
 function imgIdOf(im){ let v=_imgId.get(im); if(!v){ v=++_imgN; _imgId.set(im,v); } return v; }
 GD.litCacheStats={hit:0,miss:0};
+GD.ENEMY_TONE={dipi:0.76}; // 20261204s（品质 r §R2）：地痞受光后整体压暗 24%（配合 data_scenefx 灯笼压光），开场站位 R2 band p95 52–58 → ≤36（主角不动）
 GD.PLAYER_GAIN=1.12; // 20261204j：主角渲染后亮度增益 1.10→1.12，只作用沈砚（品质 v8 审查：1.05 暗处不够）
 GD.paintCharLitV2 = function(ctx,img,sx,sy,sw,sh,dx,dy,dw,dh,wx,wy,lookId){
   const C=GD.LIGHTING_CHAR;
-  const A=charLightAgg(wx,wy), Ld=charLightDir(A), I=Ld.I, tx=Ld.tx, ty=Ld.ty;
-  const ckey=imgIdOf(img)+'|'+sx+'|'+sy+'|'+sw+'|'+sh+'|'+dw+'|'+dh+'|'+lookId+'|'+I+'|'+tx+'|'+ty+'|'+(G._litStamp||'')+(lookId==='player'?'|g'+(GD.PLAYER_GAIN||1):''); // 20261204h：主角增益入键，改增益不会命中旧缓存
+  const A=charLightAgg(wx,wy), Ld=charLightDir(A); const QI=GD.LITQ_I||32, QD=GD.LITQ_D||12; const I=Math.round(Ld.I*QI)/QI, tx=Math.round(Ld.tx*QD)/QD, ty=Math.round(Ld.ty*QD)/QD; // 20261204s：受光强度/方向量化入键——走动的人（v3 行人、追来的敌人）每帧位置都变，原来连续值每帧未命中缓存，每人 ~0.6ms（品质 r：交出控制后首 6 秒 render 15ms）
+  const ckey=imgIdOf(img)+'|'+sx+'|'+sy+'|'+sw+'|'+sh+'|'+dw+'|'+dh+'|'+lookId+'|'+I+'|'+tx+'|'+ty+'|'+(G._litStamp||'')+(lookId==='player'?'|g'+(GD.PLAYER_GAIN||1):(GD.ENEMY_TONE&&GD.ENEMY_TONE[lookId]?'|t'+GD.ENEMY_TONE[lookId]:'')); // 20261204h：主角增益入键，改增益不会命中旧缓存
   { const hit=LITC.get(ckey); if(hit){ GD.litCacheStats.hit++; LITC.delete(ckey); LITC.set(ckey,hit); ctx.drawImage(hit,dx-2,dy-2); return; } }
   GD.litCacheStats.miss++;
   const warmK=Math.min(1,I*2.2);               // 0=月光冷，1=灯火暖
@@ -872,7 +891,7 @@ GD.paintCharLitV2 = function(ctx,img,sx,sy,sw,sh,dx,dy,dw,dh,wx,wy,lookId){
       cc.globalCompositeOperation='copy'; cc.drawImage(CHAR_OC,0,0);
       cc.globalCompositeOperation='lighter'; cc.globalAlpha=GD.PLAYER_GAIN-1; cc.drawImage(CHAR_OC,0,0); cc.globalAlpha=1;
       cc.globalCompositeOperation='destination-in'; cc.drawImage(CHAR_OC,0,0); cc.globalCompositeOperation='source-over';
-    } else cc.drawImage(CHAR_OC,0,0); LITC.set(ckey,c); }
+    } else { cc.drawImage(CHAR_OC,0,0); const tn=GD.ENEMY_TONE&&GD.ENEMY_TONE[lookId]; if(tn&&tn<1){ cc.globalCompositeOperation='source-atop'; cc.fillStyle='rgba(0,0,0,'+(1-tn).toFixed(3)+')'; cc.fillRect(0,0,W,H); cc.globalCompositeOperation='source-over'; } } LITC.set(ckey,c); }
   ctx.drawImage(c,dx-pad,dy-pad); // 20261204h：画缓存副本（主角已做 ×1.10 增益），不用未增益的 CHAR_OC
 };
 GD.paintCharLit = function(ctx,img,sx,sy,sw,sh,dx,dy,dw,dh,wx,wy,lookId){
@@ -893,7 +912,8 @@ G.render = function(ctx,dt){ if(GD._prof) PM_t=performance.now();
   if(!G.map._lights) G.map._lights=buildLights(G.map);
   const q=Z*R, VW=GD.W/Z, VH=GD.H/Z; // 镜头吸附到设备像素，避免走动时地面缝隙闪烁
   let cx, cy; { const c=G.camPix(q); cx=c.x; cy=c.y; } // 20261204f：镜头取整见 G.camPix（以主角为基准 + 滞回，防 1 像素来回闪）
-  if(G.shakeA>0&&G.shakeT>0){ const k=(G.shakeDur?G.shakeT/G.shakeDur:1), amp=G.shakeA*k*(0.35+0.65*k), tt=G.rt.frame; /* 借鉴 game-feel 的 Trauma：幅度随余量平方衰减 + 平滑噪声，不再每帧乱跳 */ cx+=Math.round((Math.sin(tt*1.7+0.3)*0.6+Math.sin(tt*2.9+1.1)*0.4)*amp)/Z; cy+=Math.round((Math.sin(tt*2.3+2.0)*0.6+Math.sin(tt*3.7+0.7)*0.4)*amp)/Z; }
+  if(G.shakeA>0&&G.shakeT>0&&G.shakeAng!=null){ const k=(G.shakeDur?G.shakeT/G.shakeDur:1), amp=G.shakeA*k*(0.35+0.65*k), tt=G.rt.frame, el=G.shakeDur-G.shakeT, m=amp*((Math.floor(el*60+0.5)%2)?-GD.FEEL2.shakeFlip:1), n=amp*0.25*Math.sin(tt*2.3+2.0), ca=Math.cos(G.shakeAng), sa=Math.sin(G.shakeAng); G._shk=[-(ca*m-sa*n),-(sa*m+ca*n)]; cx+=Math.round(-(ca*m-sa*n))/Z; cy+=Math.round(-(sa*m+ca*n))/Z; }
+  else if(G.shakeA>0&&G.shakeT>0){ const k=(G.shakeDur?G.shakeT/G.shakeDur:1), amp=G.shakeA*k*(0.35+0.65*k), tt=G.rt.frame; /* 借鉴 game-feel 的 Trauma：幅度随余量平方衰减 + 平滑噪声，不再每帧乱跳 */ cx+=Math.round((Math.sin(tt*1.7+0.3)*0.6+Math.sin(tt*2.9+1.1)*0.4)*amp)/Z; cy+=Math.round((Math.sin(tt*2.3+2.0)*0.6+Math.sin(tt*3.7+0.7)*0.4)*amp)/Z; }
   G._cx=cx; G._cy=cy;
   const world=()=>{ ctx.setTransform(R*Z,0,0,R*Z,-cx*R*Z,-cy*R*Z); };
   const screen=()=>ctx.setTransform(R,0,0,R,0,0);
@@ -919,7 +939,7 @@ G.render = function(ctx,dt){ if(GD._prof) PM_t=performance.now();
   if(GD.PJ.on) world();
   drawFX(ctx,true); PM_('decals_nodes_fxUnder');
   // 排序绘制
-  { const oa=GD._occActors; oa.length=0; const P=G.p; if(P&&P.state!=='dead') oa.push({x:P.x,y:P.y,h:71});
+  { const oa=GD._occActors; oa.length=0; const P=G.p; if(P&&P.state!=='dead') oa.push({x:P.x,y:P.y,h:GD.SPR_H?GD.SPR_H(P):71});
     for(const e of G.enemies){ if(e.dead||!(e.aggro||e===G.bossActive)) continue; if(oa.length>9) break; oa.push({x:e.x,y:e.y,h:GD.SPR_H(e)||60}); } }
   const list=[];
   const TREEK={tree:1,pine:1,willow:1,deadtree:1,bamboo:1};
@@ -987,7 +1007,8 @@ G.render = function(ctx,dt){ if(GD._prof) PM_t=performance.now();
   PM_('sorted');
   // 夜色光照（屏幕空间）
   G._glowPunched=false; screen(); lighting(ctx,cx,cy,Z,t); PM_('lighting'); if(G._litFire&&(!G._glowPunched||GD.HICLAMP_FORCE)) clampCharHighlights(ctx,cx,cy,Z); world(); PM_('hiclamp');
-  drawShadowPost(ctx); GD.drawFlashPost&&GD.drawFlashPost(ctx); PM_('shadowPost');
+  drawShadowPost(ctx); GD.drawFlashPost&&GD.drawFlashPost(ctx); GD.sceneFxPost&&GD.sceneFxPost(ctx,dt); /* 20261209 美术二：炊烟/前景遮挡/雨（20261204r 手工并） */ PM_('shadowPost');
+  GD.drawRedPost&&GD.drawRedPost(ctx); // 20261204p：沈砚 v2.1 暗处红自发光（光照之后）
   // 光照之上：敌人预警、投射物、刀光（要保持醒目，不被夜色压暗）
   for(const e of G.enemies){ if(GD.PJ.on){ ctx.save(); pjAt(ctx,e.x,e.y,true); GD.ENEMY_TELEGRAPH(ctx,e); ctx.restore(); } else GD.ENEMY_TELEGRAPH(ctx,e); }
   for(const pr of G.projs){ ctx.save(); ctx.imageSmoothingEnabled=false; if(GD.PJ.on) pjAt(ctx,pr.x,pr.y); ctx.translate(Math.round(pr.x),Math.round(pr.y));
@@ -1005,8 +1026,8 @@ G.render = function(ctx,dt){ if(GD._prof) PM_t=performance.now();
   drawFX(ctx,false);
  PM_('fx_tele');  // 飘字（屏幕空间，字号不随镜头放大）
   screen(); ctx.textAlign='center'; for(const f of G.floats){ const k=f.t/0.9; ctx.globalAlpha=1-k*k; ctx.font=(GD.PJ.on?(f.big?'bold 21px ':'bold 15px '):(f.big?'bold 26px ':'bold 19px '))+'"Noto Serif CJK SC",serif'; ctx.lineWidth=3; ctx.strokeStyle='rgba(0,0,0,0.75)'; const _q=GD.PJ.on?GD.proj(f.x,f.y):null; const fx=_q?_q.X:(f.x-cx)*Z, fy=_q?_q.Y:(f.y-cy)*Z; ctx.strokeText(f.text,fx,fy); ctx.fillStyle=f.color; ctx.fillText(f.text,fx,fy); } ctx.globalAlpha=1;
-  mist(ctx,dt); weather(ctx,dt); PM_('floats_mist_weather');
-  if(!(G.script&&G.script.cine)) drawGuide(ctx,cx,cy,Z);
+  mist(ctx,dt); weather(ctx,dt); GD.sceneFxTop&&GD.sceneFxTop(ctx,dt); /* 20261209 美术二：前景遮挡+雨（雾之上） */ PM_('floats_mist_weather');
+  if(!(G.script&&G.script.cine)&&!(G._guideHold>0)) drawGuide(ctx,cx,cy,Z); /* 20261204r：开局 3 秒不出任务箭头 */
   // 过场：上下黑边 + 淡入淡出
   const cineOn=!!(G.script&&G.script.cine&&(G.mode==='dialog'||G.mode==='scene')); G.lbox=U.clamp((G.lbox||0)+(cineOn?dt:-dt)*4,0,1);
   if(G.lbox>0){ const bh=Math.round(34*G.lbox); ctx.fillStyle='#000'; ctx.fillRect(0,0,GD.W,bh); ctx.fillRect(0,GD.H-bh,GD.W,bh); }
@@ -1016,7 +1037,8 @@ G.render = function(ctx,dt){ if(GD._prof) PM_t=performance.now();
 };
 function drawEnemy(ctx,e){
   const t=e.at; let anim=e.anim; if(e.state==='windup'&&!e.boss) anim='attack';
-  GD.drawActor(ctx,e.D.look,anim,e.dir,t,e.x,e.y-(e.z||0),{ref:e,p:e.animP,flash:e.flash,hitAng:e.hitAng,flashRate:8,windup:(!e.flash&&e.state==='windup')?0.16:0,alpha:e.dead?Math.max(0,1-e.t/1.4):1});
+  const jit=((GD.FEEL2&&GD.FEEL2.on)&&e.hitAng!=null&&(e.hsT>0||(G.hitstop>0&&e.flash>=1)))?((G.rt.frame&1)?2:-2):0;
+  GD.drawActor(ctx,e.D.look,anim,e.dir,t,e.x+Math.cos(e.hitAng||0)*jit,e.y-(e.z||0)+Math.sin(e.hitAng||0)*jit*0.5,{ref:e,p:e.animP,flash:e.flash,hitAng:e.hitAng,flashRate:8,windup:(!e.flash&&e.state==='windup')?0.16:0,alpha:e.dead?Math.max(0,1-e.t/1.4):1});
   if(!e.dead&&!e.boss&&e.hp<e.maxhp){ const w=36, by=e.y-(GD.SPR_H(e)+8); ctx.fillStyle='rgba(0,0,0,0.6)'; ctx.fillRect(e.x-w/2,by,w,4); ctx.fillStyle='#d23a2a'; ctx.fillRect(e.x-w/2,by,w*Math.max(0,e.hp/e.maxhp),4); }
   if(e.state==='stagger'){ ctx.fillStyle='#ffe070'; ctx.font='bold 14px serif'; ctx.textAlign='center'; ctx.fillText('✦',e.x+Math.sin(t*10)*8,e.y-(GD.SPR_H(e)+8)); }
 }

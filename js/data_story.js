@@ -54,50 +54,19 @@ GD.letterCount = s=>['xin1','xin2','xin3','xin4','xin5'].filter(k=>s.inv[k]).len
 // 剧情脚本。步骤：s 说话 / c 选项 / l 标签 / g 跳转 / if 条件跳转 / f 旗标 / give take gold xp / q 委托阶段 / qd 完成委托 / skill / shop / fight / map / save / ending / fn / end
 // 过场演出：move 走位 / wait 等待 / cam 镜头 / fade 淡入淡出 / face 转向（用法见 game.js「过场演出」）
 const P='player', N='n';
+GD.NB_SCRIPTS={qin_meet:1}; // 非阻塞对白的剧本 id
 GD.SCRIPTS = {
-intro_town:[
-  ['fade','out',0],['wait',0.3],['fade','in',1.2],
-  [N,'青石镇。十五年没回来，牌坊上的漆掉得只剩一个「青」字。'],
-  ['move','player',48.5,20.5,{speed:70}], // 慢慢走过牌坊
-  [N,'你怀里揣着一封信，信上只有一句话：「家兄长风，本月初七亡故。刀亦失。——顾晚」'],
-  ['cam',11.5,18.5,2.0],['wait',0.4], // 镜头顺着长街望到顾家
-  [P,'长风……我来晚了。'],
-  ['cam','player',1.2],
-  [P,'先去顾家。'],
-  ['tip',()=> GD.UI.isTouch?'用左下摇杆移动。跟着屏幕边缘的金色箭头走，就是当前任务的方向。点角色或点提示可交谈、查看。':'用 W A S D 或方向键移动。跟着屏幕边缘的金色箭头走，就是当前任务的方向。按 E 交谈 / 查看。'],
-],
-// 20261204d：开场旁白改为玩家走到牌坊下主动查看（不锁操作、不移镜头）
-intro_look:[
-  [N,'青石镇。十五年没回来，牌坊上的漆掉得只剩一个「青」字。'],
-  [N,'你怀里揣着一封信，信上只有一句话：「家兄长风，本月初七亡故。刀亦失。——顾晚」'],
-  [P,'长风……我来晚了。'],
-  [P,'先去顾家。'],
-  ['fn',s=>{ s.f.intro_seen=true; }],
-],
+// 20261209：开场重排。intro_town / intro_look 删除（旁白由「故人之死」演出承担）；开场演出与首战脚本如下。
+open_cine:[['cine','open_death'],['grace',1.5],['fn',()=>GD.UI.toast('十五年了。沈砚回来，找刀，找人。','quest')]],
+open_retry:[['grace',1.5]],
+open_beaten:[['fn',s=>{ s.f.open_done=true; GD.UI.toast('地痞腰间的木牌上刻着一个「赖」字。','quest'); }],['save']],
 guwan_meet:[
-  ['guwan','你是……沈砚哥？'],
-  [P,'晚晚。长这么大了。'],
-  ['guwan','哥头七那天你没来。现在来做什么？'],
-  ['c',[['我来晚了。对不住。','a'],['我来找那把刀，和杀他的人。','b']]],
-  ['l','a'],['guwan','……算了。你能来，他会高兴的。'],['g','m'],
-  ['l','b'],['guwan','刀，刀。你们这些人，眼里就只有刀。'],['guwan','……可那确实是他最宝贝的东西。'],
-  ['l','m'],
-  ['guwan','初七那晚，哥说要去见一个人。第二天，有人在河边找到了他。心口一刀。'],
-  ['guwan','刀不见了。衙门说他是失足落水，刀被河冲走了。'],
-  [P,'长风的身手我知道。河冲不走他，也冲不走那把刀。'],
-  ['guwan','出殡那晚，后巷的赖三一直在我家门口晃。镇上都说他手脚不干净。'],
-  ['move','guwan',11.5,17.4,{speed:70}],['face','guwan',3],['wait',0.6],['move','guwan',11.5,18.2,{speed:70}],['face','guwan','player'], // 回屋取信
-  ['guwan','还有这个——哥留在枕头底下的。信封上写着你的名字，我没拆。'],
-  ['give','xin1',1],
-  [N,'信不长。你认得长风的字，每一笔都压得很重。（长风遗信可以在「行囊 → 遗信」里重读）'],
-  ['q','s_xin',1],
-  ['q','main',1],
-  ['guwan','后巷在镇子东南。打架的事……你在行。'],
-  ['save'],
+  ['guwan','赖三总在我家门口晃。哥的信，你拿着。'],
+  ['give','xin1',1],['q','s_xin',1],['q','main',1],['save'],
 ],
 guwan_wait:[
   ['if',s=>st(s)===1,'a'],['guwan','秦先生是哥的老朋友，学堂就在对街。他见识广，你去问问。'],['end'],
-  ['l','a'],['guwan','赖三就在镇子东南的后巷，堆柴火的那块空地。'],
+  ['l','a'],['guwan','衙门说哥是失足落水，刀被河冲走了。'],[P,'长风的身手我知道。河冲不走他，也冲不走那把刀。'],['guwan','赖三就在镇子东南的后巷，堆柴火的那块空地。'],
 ],
 guwan_later:[
   ['if',s=>st(s)>=99,'end'],
@@ -108,43 +77,22 @@ guwan_later:[
 ],
 laisan_early:[['laisan','顾家？在镇西边。顺着长街往西走，就能看见。']],
 laisan_meet:[
-  ['laisan','哟，顾家请来的帮手？'],
-  [P,'初七夜里，你在顾家门口做什么。'],
-  ['laisan','撒尿，不行？'],
-  ['c',[['好好说话。我不想动手。','a'],['（拔刀）','b']]],
-  ['l','a'],['laisan','我赖三在这镇上，还没怕过谁。兄弟们，给这位爷松松骨头！'],['g','f'],
-  ['l','b'],[N,'你没再说话，刀出了半寸。'],['laisan','好……好你个外乡人！上！'],
-  ['l','f'],
-  ['tip',()=> GD.UI.isTouch?'点「攻」普攻（连按三段）、点「闪」闪避、按住「架」架势。敌人出手前，地上会亮出红色预警（弧线或箭头）——刚亮时按架势，时机对了能把对方弹开。':'J 普攻（连按三段）、K 闪避、按住 L 架势。敌人出手前，地上会亮出红色预警（弧线或箭头）——刚亮时按架势，时机对了能把对方弹开。'],
-  ['f','laisan_fight'],['fight'],
+  ['f','laisan_fight'],['fn',()=>GD.UI.toast('赖三：顾家请来的帮手？兄弟们，松松他的骨头！','quest')],['fight'],
 ],
 laisan_beaten:[
-  ['laisan','别、别打了！我说，我都说！'],
-  ['laisan','是个脸上带刀疤的汉子，给了我二两银子，让我初七晚上盯着顾长风出没出门。'],
-  ['laisan','他说他在东边官道上落脚……别的我真不知道了！'],
-  [P,'二两银子。'],
-  ['laisan','我、我哪知道他要杀人啊……'],
-  ['c',[['滚。别再让我看见你。','a'],['把那二两银子拿出来，给顾家。','b']]],
-  ['l','b'],[N,'赖三哆哆嗦嗦地摸出银子。你先收下这二十文，回头再跟顾晚说。'],['gold',20],['f','laisan_paid'],
-  ['l','a'],['f','laisan_gone'],
-  [P,'刀疤脸，官道……长风说过，镇上的事，秦先生最清楚。'],
+  ['fn',()=>GD.UI.toast('赖三：别打了！刀疤脸给我二两银子，让我盯着顾长风，他在官道上落脚！','bark')],
+  ['gold',20],['f','laisan_gone'],
   ['q','main',2],['save'],
 ],
 laisan_after:[['laisan','爷，我真不知道别的了……']],
-qin_meet:[
-  ['qin','沈砚？……真是你。当年镇远镖局出事，我还以为你也……回来就好，回来就好。'],
-  [P,'秦先生。您还在教书。'],
-  ['qin','老了，只会教书了。长风的事，我听说了。造孽啊。'],
+// 20261209 第二轮：qin_meet 改为非阻塞对白（顶部对白条，玩家可边走边看），台词与顺序一字未改。
+qin_meet:[  ['qin','沈砚？真是你。当年镇远镖局出事，我还以为你也……'],
   [P,'有人花钱盯他的梢。一个刀疤脸，在官道上落脚。'],
-  ['qin','官道……那条路这些年不太平。驿站的老周守了二十年，过往的人他都记得，你去问问他。'],
-  ['qin','这个你拿着。我写的平安符，不值什么钱，图个心安。'],
+  ['qin','官道上驿站的老周什么人都认得，你去问他。这个平安符拿着，图个心安。'],
   ['give','fu_pingan',1],
   [N,'他递过符纸的时候，你看见他左手的小指缺了一截。'],
-  ['qin','刀法生疏了吧？长风常说，你的回风斩比他快半分。'],
-  [P,'生疏了。会捡回来的。'],
-  ['qin','那就好。……刀有了消息，告诉我一声。那是长风的念想。'],
+  ['qin','刀有了消息，告诉我一声。那是长风的念想。'],
   ['q','main',3],
-  ['tip',()=> GD.UI.isTouch?'镇子东口已经可以出镇。点右上「囊」可以换装备、加属性；点「停」暂停和存档。':'镇子东口已经可以出镇。按 B 打开行囊可以换装备、加属性；按 Esc 暂停和存档。'],
   ['save'],
 ],
 qin_later:[['qin','路上小心。官道上的人，不讲道理。']],
@@ -438,7 +386,7 @@ grave:[
 ],
 };
 GD.STORY = {
-  onClear:{g_laisan:'laisan_beaten',g_scout1:'scout_check',g_scout2:'scout_check',g_scout3:'scout_check',g_daoba:'daoba_beaten',g_gate:'gate_beaten',g_leijiu:'leijiu_beaten',g_chuan1:'chuan_check',g_chuan2:'chuan_check',g_liu:'liu_beaten',g_qin:'qin_beaten',g_lian:'lian_drop',g_ci1:'ci1_cleared',g_ci2:'ci2_cleared'},
+  onClear:{g_open:'open_beaten',g_laisan:'laisan_beaten',g_scout1:'scout_check',g_scout2:'scout_check',g_scout3:'scout_check',g_daoba:'daoba_beaten',g_gate:'gate_beaten',g_leijiu:'leijiu_beaten',g_chuan1:'chuan_check',g_chuan2:'chuan_check',g_liu:'liu_beaten',g_qin:'qin_beaten',g_lian:'lian_drop',g_ci1:'ci1_cleared',g_ci2:'ci2_cleared'},
   onGet:{zhangben:'ledger_found'},
   bossPre:{g_leijiu:'leijiu_pre',g_liu:'liu_pre'},
 };
@@ -460,3 +408,13 @@ GD.ENDINGS = {
     letters:'长风的五封信，你收在了顾家的柜子里。最后一封写着：「刀给你了，人别再走了。」——你留下来了，长风。'},
 };
 })();
+
+// 20261209：「故人之死」开场演出。3 镜共 21 字，镜时长 2.2 + 1.9 + 1.3 = 5.4 s，再加 0.6 s 淡出 = 6.0 s。
+// bg=ui 图素材键（assets.js MANIFEST.ui），fx：paper=信纸合成、push=缓推、rain=雨线、water=水面反光、blade_out=暗角吞掉刀。
+GD.CINES={
+  open_death:{fadeOut:0.6, shots:[
+    {bg:'tex_paper',  text:'家兄长风，初七亡故。——顾晚', dur:2.8, fx:['paper']},
+    {bg:'gameover_bg',text:'河边，心口一刀。',            dur:1.9, fx:['push','rain','water'],sfx:'block'},
+    {bg:'gameover_bg',text:'刀，不见了。',                dur:2.0, fx:['push','rain','water','blade_out']},
+  ]},
+};

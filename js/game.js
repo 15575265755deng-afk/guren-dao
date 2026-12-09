@@ -25,15 +25,18 @@ G.newState = function(){
     hp:999,mp:999,inv:{yao_jinchuang:3,dao_old:1,yi_bu:1},eq:{weapon:'dao_old',armor:'yi_bu',charm:null},gold:30,f:{},q:{main:0},qd:{},cleared:{},chests:{},trig:{},kills:{},time:0,track:'main'};
 };
 G.recalc = function(){ G.stats=GD.stats(G.s); G.hp=Math.min(G.hp,G.stats.maxhp); G.mp=Math.min(G.mp,G.stats.maxmp); G.st=Math.min(G.st==null?999:G.st,G.stats.maxst); };
-G.newGame = function(){ GD.UI.closeAll(); G.s=G.newState(); G.hp=9999; G.mp=9999; G.st=9999; G.recalc(); G.hp=G.stats.maxhp; G.mp=G.stats.maxmp; G.st=G.stats.maxst; G.enterMap('qingshi',52.5,20.5,true); G.mode='play'; GD.UI.showHUD(true);
-  /* 20261204d：开局不播过场，直接可走动；只给一行非阻塞提示，跟着右上任务和人物头顶「！」去找人 */
-  GD.UI.toast(GD.UI.isTouch?'左下摇杆移动，点「！」的人交谈。先去镇西顾家找顾晚。':'WASD / 方向键移动，靠近按 E 交谈。先去镇西顾家找顾晚（头顶有「！」）。','quest'); };
+G.newGame = function(){ GD.UI.closeAll(); G.s=G.newState(); G.s.f.open_fight=true; G.s.f.intro_seen=true; G.hp=9999; G.mp=9999; G.st=9999; G.recalc(); G.hp=G.stats.maxhp; G.mp=G.stats.maxmp; G.st=G.stats.maxst;
+  /* 20261209：开场重排——出生点 (41.0,20.5) 朝西、镜头居中；先播「故人之死」演出（重来时不再播），交出控制权后进开场拦路战 g_open */
+  G.enterMap('qingshi',41.0,20.5,true); G.p.face=Math.PI; G.p.dir=GD.dirOf(Math.PI); G.mode='play'; GD.UI.showHUD(true); G.snapCam();
+  G._hev={}; G._guideHold=3; G._guideAt=null; /* 20261204r：交出控制权后前 3 秒不画黄色任务箭头 */ const seen=!!G._openSeen; G._openSeen=true; G.runScript(seen?'open_retry':'open_cine'); };
+G.hintEvent = function(k){ const m=G._hev||(G._hev={}); m[k]=(m[k]||0)+1; m['t_'+k]=performance.now(); };
 G.enterMap = function(id,tx,ty,noSave){
   if(G._enterLock) return; // 同一次进图不要重入（会把横幅播两遍、清掉刚刷的怪）
   G._enterLock=true;
   try{
+  if(G.script&&G.script.nb) G.nbFinish(); // 换图前把没念完的非阻塞对白的后续命令（给物品、任务、存档）执行完
   if(G.script||G.mode==='scene'){ G.script=null; GD.UI.hideDialog(); if(G.mode==='scene'||G.mode==='dialog') G.mode='play'; } // 换图时上一张图没念完的剧本作废，防止卡在演出里
-  const s=G.s; s.map=id; G.map=GD.buildMap(id); G.map.refreshGates(s);
+  const s=G.s; s.map=id; G.map=(GD.takePreMap&&GD.takePreMap(id))||GD.buildMap(id); G.map.refreshGates(s); /* 20261204r：新游戏用标题页预建的青石镇 */
   G.p=GD.makePlayer(tx*T,ty*T); if(G.prevFace!=null) G.p.face=G.prevFace;
   GD.UI.prompt&&GD.UI.prompt(null); G.near=null;
   G.scene=null; G.camHold=null; G.fadeA=0; G.enemies=[]; G.projs=[]; G.parts=[]; G.floats=[]; G.picked={}; G.spawned={}; G.bossActive=null; G.pending=[];
@@ -61,7 +64,7 @@ G.refreshSpawns = function(){
     // 读档/复活落点：非剧情怪若刷在落点 9 格内，这一趟不刷，免得一读档就叠进怪堆
     if(!sp.story && G._spawnSafe){ const q=G._spawnSafe; if(sp.list.some(([,x,y])=>Math.hypot((x+.5)*T-q.x,(y+.5)*T-q.y)<9*T)){ G.spawned[sp.g]=true; continue; } }
     G.spawned[sp.g]=true;
-    for(const [t,x,y] of sp.list){ const e=GD.makeEnemy(t,(x+.5)*T,(y+.5)*T,sp.g); e.story=sp.story; if(sp.aggro) e.aggroR=sp.aggro; if(sp.shareR!=null) e.shareR=sp.shareR; if(sp.leash) e.leash=sp.leash; if(sp.zone) e.zone=sp.zone; if(sp.hpMul){ e.hp=e.maxhp=Math.round(e.hp*sp.hpMul); } if(sp.atkMul) e.atkMul=sp.atkMul; G.enemies.push(e); }
+    for(const [t,x,y,hm] of sp.list){ const e=GD.makeEnemy(t,(x+.5)*T,(y+.5)*T,sp.g); e.story=sp.story; if(hm){ e.hp=e.maxhp=Math.round(e.hp*hm); } if(sp.openFirst) e.openFirst=true; if(sp.aggro) e.aggroR=sp.aggro; if(sp.shareR!=null) e.shareR=sp.shareR; if(sp.leash) e.leash=sp.leash; if(sp.bossLeashX) e.bossLeashX=sp.bossLeashX; if(sp.bossBox) e.bossBox=sp.bossBox; if(sp.zone) e.zone=sp.zone; if(sp.hpMul){ e.hp=e.maxhp=Math.round(e.hp*sp.hpMul); } if(sp.atkMul) e.atkMul=sp.atkMul; G.enemies.push(e); }
   }
 };
 // 20261204g：刀疤刘桥头一组在开场对白（t_daoba）之前一律不索敌、不被连带拉怪——任何路径接近都先对白+凝神
@@ -72,7 +75,8 @@ G.alertGroup = function(e){ if(GD.preDialogHold(e)) return; const bossG=e.boss||
 G.nearestEnemy = function(p,maxD){ let best=null,bd=maxD; for(const e of G.enemies){ if(e.dead) continue; const d=U.dist(p,e); if(d<bd){bd=d;best=e;} } return best; };
 // 借鉴 game-feel（MIT）的 HitstopClock 思路：连环命中的冻结有预算上限，别把战斗卡成幻灯片
 G.addHitstop = function(v){ const room=Math.max(0.03,0.32-(G._hsAcc||0)); v=Math.min(v,room); if(v>G.hitstop){ G._hsAcc=(G._hsAcc||0)+(v-G.hitstop); G.hitstop=v; } };
-G.shake = function(a,dur){ if(!G.settings.shake) return; a=Math.min(GD.SHAKE_MAX||4,a||0); /* 震屏 2~4px（设置里可关） */ const d=dur==null?0.12:dur; if(a>=(G.shakeA||0)){ G.shakeA=a; G.shakeT=d; G.shakeDur=d; } };
+G.setSlow=function(t,k){ if(!(G.slow>0)||k<=(G.slowK||1)||t>G.slow){ G.slow=t; G.slowK=k; } };
+G.shake = function(a,dur,ang){ if(!G.settings.shake) return; if((GD.FEEL2&&GD.FEEL2.on)){ const mul=G.settings.shakeMul!=null?G.settings.shakeMul:1; a=Math.min(GD.FEEL2.shakeMax,Math.min(GD.FEEL2.shakeDesign,a||0)*mul); const d=dur==null?0.12:dur, cur=(G.shakeT>0&&G.shakeDur)?G.shakeA*G.shakeT/G.shakeDur:0; if(a>=cur){ G.shakeA=a; G.shakeT=d; G.shakeDur=d; G.shakeAng=(ang==null?null:ang); G._shSkip=true; } return; } a=Math.min(GD.SHAKE_MAX||4,a||0); /* 震屏 2~4px（设置里可关） */ const d=dur==null?0.12:dur; if(a>=(G.shakeA||0)){ G.shakeA=a; G.shakeT=d; G.shakeDur=d; } };
 GD.POTION_CAP={yao_jinchuang:9,yao_huanhun:9,yao_huiqi:9,jiu:9,cao:9};
 GD.potionHeal=function(id,maxhp){ const it=GD.ITEMS[id]; if(!it) return 0; if(it.healPct) return Math.max(it.healMin||0, Math.round(maxhp*it.healPct)); return it.heal||0; };
 G.toast = m=>GD.UI.toast(m); G.toastLow = m=>{ const n=performance.now(); if(n-(G._tl||0)>700 && !(m===G._tlm&&n-(G._tl||0)<3000)){G._tl=n;G._tlm=m;GD.UI.toast(m,'low');} };
@@ -82,6 +86,9 @@ G.damageEnemy = function(e,mult,o){
   o=o||{};
   if(e.dead) return;
   if(e.phaseIframe>0){ A.play('block'); G.fx.spark(e.x,e.y-20,'#ffe0a0',8,'parry'); return; }
+  // 20261204r（品质 q 抽查 §3-4）：玩家站在寨门牵引线外（与 _outT 同一条线 bossLeashX*32-40）时，首领不吃伤害（含镇岳/飞刃），堵门外白打无效
+  if(e.boss&&e.bossLeashX&&GD.bossShield&&GD.bossShield(e,G.p)){ A.play('block'); G.fx.spark(e.x,e.y-20,'#ffe0a0',8,'parry'); if(!(e._outFloatT>e.at-0.8)){ G.float(e.x,e.y-40,'无效','#ccc'); e._outFloatT=e.at; } e._outBlockN=(e._outBlockN||0)+1; if(e._outBlockN===2&&!e._outToast&&GD.bossOut(e,G.p)){ e._outToast=1; G.toastLow('他在寨里，隔着寨门伤不到他——进寨再打'); } /* 20261204s：战斗策划 proposed_r3_feedback_optional.diff（「无效」+第二次一次性提示）；bossShield=寨外或首领卡住回台的 6 秒 */ return; }
+  G.hintEvent('hit');
   const S=G.stats; let crit=Math.random()*100<S.crit; if(G.p.counter>0){crit=true;G.p.counter=0;}
   let dmg=S.atk*mult*U.rnd(0.9,1.1)*(crit?1.6:1)-e.D.def; dmg=Math.max(1,Math.round(dmg));
   const from=o.from||G.p; const angTo=U.ang(e,from);
@@ -93,25 +100,45 @@ G.damageEnemy = function(e,mult,o){
   if(e.D.evade && e.state==='chase' && Math.random()<e.D.evade*0.5 && mult<1.5){ const a=U.ang(G.p,e); e.kbx=Math.cos(a)*420; e.kby=Math.sin(a)*420; G.float(e.x,e.y-40,'闪开','#9cf'); G.alertGroup(e); return; }
   e.hp-=dmg; e.flash=1; e.hitAng=angTo; e.lastHitAt=e.at; if(!e.boss&&e.state==='chase') e._engagedUntil=e.at+4; G.alertGroup(e);
   const W=GD.WEAPON_FEEL[(G.s.eq&&G.s.eq.weapon)]||GD.WEAPON_FEEL.dao_jing;
-  const ka=U.ang(from,e), kb=(o.kb||100)*(e.D.kbRes!=null?e.D.kbRes:(e.boss?0.25:1))*W.kb; e.kbx+=Math.cos(ka)*kb; e.kby+=Math.sin(ka)*kb;
+  const ka=U.ang(from,e), kbR=(e.D.kbRes!=null?e.D.kbRes:(e.boss?0.25:1)), kb=(o.kb||100)*kbR*W.kb; if(!(GD.FEEL2&&GD.FEEL2.on)){ e.kbx+=Math.cos(ka)*kb; e.kby+=Math.sin(ka)*kb; }
   e.poise-=(o.poise||10)*(o.guardBreak&&e.D.guard?3:1);
   if(e.poise<=0 && e.state!=='active' && !(e.boss&&e.state==='windup')){ e.state='stagger'; e.t=e.boss?0.6:0.5; e.poise=e.D.poise; }
   else if(!e.boss && e.state==='windup' && (o.poise||0)>=30){ e.state='stagger'; e.t=0.35; }
   { G._fSide=-(G._fSide||1); G.float(e.x+G._fSide*16,e.y-(GD.SPR_H(e)||48)-10,dmg+'',crit?'#ffd23a':'#fff',crit); } // 20261204g：伤害数字挪到头顶上方、左右交替，不压刀光和身体
-  A.play(crit?'crit':'hit'); G.fx.blood(e.x,e.y-18,ka);
+  A.play((crit||((GD.FEEL2&&GD.FEEL2.on)&&e.hp<=0))?'crit':'hit'); G.fx.blood(e.x,e.y-18,ka);
   const mx=from.x+(e.x-from.x)*0.6, my=from.y-18+(e.y-from.y)*0.6;
   G.fx.spark(mx,my,crit?'#fff4c8':'#f0f4ff',crit?12:8,crit?'crit':'hit');
   G.fx.mark(e.x,e.y-20,ka+(Math.random()-0.5)*0.26);
+  if((GD.FEEL2&&GD.FEEL2.on)){ G.feel2Hit(e,o,crit,ka,kbR,W); } else {
   const F=GD.FEEL.hit[o.mv||'atk1']||GD.FEEL.hit.atk1;
   const heavyMv=(o.mv==='atk3'||o.mv==='hf1'||o.mv==='pj'||o.mv==='zy');
   let n=crit?F.hs[2]:(e.boss?F.hs[1]:F.hs[0]);
   n=Math.min(7,Math.max(2,n+((heavyMv||crit)?W.hsH:W.hsL)));
   G.addHitstop(GD.HS(n));
-  const sh=crit?F.shakeC:F.shake; G.shake(sh[0]*W.shake, sh[1]);
+  const sh=crit?F.shakeC:F.shake; G.shake(sh[0]*W.shake, sh[1]); }
   if(e.hp<=0) G.killEnemy(e);
 };
+G.feel2Hit=function(e,o,crit,ka,kbR,W){
+  const F2=GD.FEEL2, H=F2.hit[o.mv||'atk1']||F2.hit.atk1, kill=e.hp<=0, boss=e.boss;
+  const last=kill&&!G.enemies.some(x=>x!==e&&!x.dead&&x.group===e.group);
+  let a=H.a,d=H.d,kbD=H.kb,kbT=H.kbT,sh=H.sh[0],shT=H.sh[1],fa=H.fa,fd=H.fd,fc=F2.hitCol,fl=H.fl;
+  const heavyMv=(o.mv==='atk3'||o.mv==='hf1'||o.mv==='pj'||o.mv==='zy'), wf=((heavyMv||crit)?W.hsH:W.hsL)*16; a+=wf; d+=wf;
+  if(crit){ a+=F2.crit.a; d+=F2.crit.d; sh+=F2.crit.sh; fa=F2.crit.fa; fc=F2.crit.fc; }
+  if(boss){ const B=F2.boss; a=Math.max(B.aMin,Math.round(a*B.k)); d=Math.max(B.dMin,Math.round(d*B.k)); sh*=B.sh; fa=B.fa; fl=0; }
+  if(kill&&!boss){ const K=F2.kill; a=Math.max(a,K.a); d=Math.max(d,K.d); kbD=K.kb; kbT=K.kbT; sh=Math.max(sh,K.sh[0]); shT=Math.max(shT,K.sh[1]); fa=K.fa; fd=K.fd; }
+  if(kill&&boss){ const K=F2.bossKill; a=K.a; d=K.a; sh=K.sh[0]; shT=K.sh[1]; }
+  const sw=G._swing; let extra=0; if(sw){ sw.n++; if(sw.n>1){ extra=Math.min(F2.multi.capMs,F2.multi.addMs*(sw.n-1)); sh+=F2.multi.addSh; } }
+  G.addHitstop((a+extra)/1000); e.hsT=Math.max(e.hsT||0,(d-a)/1000);
+  const K=GD.kbV(kbD*kbR*W.kb,kbT); e.kbx=Math.cos(ka)*K.v; e.kby=Math.sin(ka)*K.v; e.kbL=K.lam;
+  e.flA=fa; e.flD=fd/1000; e.flC=fc; if(fl>0&&!kill) e.flinchT=Math.max(e.flinchT||0,fl/1000);
+  G.shake(sh*W.shake,shT/1000,ka);
+  if(last&&!boss) G.setSlow(F2.clear.slowMs/1000,F2.clear.slowK);
+  if(kill&&boss) G.setSlow(F2.bossKill.slowMs/1000,F2.bossKill.slowK);
+  if(kill) G.fx.dust(e.x,e.y,0.5);
+  if(G.feelLog) G.feelLog.push({f:G.rt.frame,mv:o.mv,crit,kill,last,boss,a:a+extra,d,kbPx:+(kbD*kbR*W.kb).toFixed(1),sh:+Math.min(F2.shakeMax,sh*W.shake).toFixed(2),fa,fl:kill?0:fl,x0:e.x,y0:e.y,e});
+};
 G.killEnemy = function(e){
-  e.dead=true; e.t=0; e.state='dead'; const s=G.s; A.play('die');
+  e.dead=true; e.t=0; e.state='dead'; const s=G.s; if((GD.FEEL2&&GD.FEEL2.on)) setTimeout(()=>A.play('die'),GD.FEEL2.tl.die); else A.play('die');
   if(e.isAdd){ return; }
   G.addXP(e.D.xp); const gd=e.D.gold; const g=Math.round(U.rnd(gd[0],gd[1])*(1+G.stats.gold/100)); if(g>0){ s.gold+=g; G.float(e.x,e.y-60,'+'+g+'文','#f0c060'); }
   for(const [id,ch] of (e.D.drops||[])) if(Math.random()<ch){ G.giveItem(id,1); }
@@ -124,12 +151,12 @@ G.killEnemy = function(e){
 G.hurtPlayer = function(raw,src,isProj){
   const p=G.p; if(p.state==='dead'||G.mode!=='play') return 'none';
   let blocked=false; const rawIn=raw;
-  if(p.iframe>0){ if(p.state==='dodge'&&!p.perfectUsed&&p.iframe>0.10){ p.perfectUsed=true; p.counter=1.5; G.slow=0.35; G.float(p.x,p.y-50,'闪身','#9cf'); G.mp=Math.min(G.stats.maxmp,G.mp+5);} return 'dodge'; }
+  if(p.iframe>0){ if(p.state==='dodge'&&!p.perfectUsed&&p.iframe>0.10){ p.perfectUsed=true; p.counter=1.5; G.slow=0.35; G.slowK=0.35; G.float(p.x,p.y-50,'闪身','#9cf'); G.mp=Math.min(G.stats.maxmp,G.mp+5);} return 'dodge'; }
   const sx=src?src.x:p.x, sy=src?src.y:p.y; const ang=Math.atan2(sy-p.y,sx-p.x);
   if(p.blockT>=0 && Math.abs(U.angDiff(p.face,ang))<1.75){
-    if(p.blockT<0.18){ A.play('parry'); G.fx.spark(p.x+Math.cos(ang)*16,p.y-20+Math.sin(ang)*16,'#bfe6ff',14,'parry'); G.float(p.x,p.y-56,'弹反！','#8fd8ff',true); G.addHitstop(GD.HS(GD.FEEL.parry.hs)); G.shake(GD.FEEL.parry.shake[0],GD.FEEL.parry.shake[1]); G.mp=Math.min(G.stats.maxmp,G.mp+12); p.counter=1.2;
+    if(p.blockT<0.18){ A.play('parry'); G.fx.spark(p.x+Math.cos(ang)*16,p.y-20+Math.sin(ang)*16,'#bfe6ff',14,'parry'); G.float(p.x,p.y-56,'弹反！','#8fd8ff',true); if((GD.FEEL2&&GD.FEEL2.on)){ const P=GD.FEEL2.parry; G.addHitstop(P.a/1000); G.shake(P.sh[0],P.sh[1]/1000,ang+Math.PI); G.setSlow(P.slowMs/1000,P.slowK); p.flash=1; p.flA=0.5; p.flD=0.08; p.flC='221,232,240'; } else { G.addHitstop(GD.HS(GD.FEEL.parry.hs)); G.shake(GD.FEEL.parry.shake[0],GD.FEEL.parry.shake[1]); } G.mp=Math.min(G.stats.maxmp,G.mp+12); p.counter=1.2;
       if(src&&src.kind==='enemy'&&!isProj){ src.state='stagger'; src.t=src.boss?1.0:1.3; src.flash=1; if(src.atk&&src.atk.hits) src.hitIdx=src.atk.hits.length; }
-      G.s.kills._parry=(G.s.kills._parry||0)+1; return 'parry'; }
+      G.s.kills._parry=(G.s.kills._parry||0)+1; G.hintEvent('parry'); return 'parry'; }
     A.play('block'); G.fx.spark(p.x+Math.cos(ang)*14,p.y-20,'#fff',8,'hit'); G.st-=16+raw*0.4; p.stRegenDelay=0.6; raw*=0.2; blocked=true;
     if(G.st<=0){ G.st=0; p.state='hurt'; p.t=0.7; p.blockT=-1; G.float(p.x,p.y-50,'破防','#f88'); }
   }
@@ -137,15 +164,17 @@ G.hurtPlayer = function(raw,src,isProj){
   const a=src&&src.atk; let tier;
   if(a&&a.tier){ tier=a.tier; if(a.hits&&a.hits.length>1&&src.hitIdx<a.hits.length) tier='light'; }
   else tier=rawIn<=12?'light':rawIn<=20?'mid':'heavy';
-  const F=GD.FEEL.hurt[blocked?'block':tier];
-  G.hp-=dmg; p.flash=blocked?0.35:1; p.hitAng=ang;
+  const F2on=(GD.FEEL2&&GD.FEEL2.on), Fk=blocked?'block':tier; let F=GD.FEEL.hurt[Fk];
+  if(F2on){ const H=GD.FEEL2.hurt[Fk], K=GD.kbV(H.kb,H.kbT); F={kb:K.v,stun:H.stun,iframe:H.iframe,shake:[H.sh[0],H.sh[1]/1000]}; p.kbL=K.lam; p.flA=H.fa; p.flD=H.fd/1000; p.flC=H.fc||GD.FEEL2.hurtCol; G._hurtA=H.a; }
+  G.hp-=dmg; p.flash=(blocked&&!F2on)?0.35:1; p.hitAng=ang;
   G.float(p.x,p.y-82,'-'+dmg, blocked?'#cfd8e0':'#ff6050'); // 20261204g：头顶上方（主角可视高 71）
   if(!blocked){ A.play('hurt'); G.fx.blood(p.x,p.y-18,ang+Math.PI); }
-  G.shake(F.shake[0],F.shake[1]); G.addHitstop(GD.HS(F.hs));
+  if(F2on){ G.shake(F.shake[0],F.shake[1],ang+Math.PI); G.addHitstop(G._hurtA/1000); } else { G.shake(F.shake[0],F.shake[1]); G.addHitstop(GD.HS(F.hs)); }
   if(!blocked && F.stun>0 && p.state!=='hurt' && p.state!=='skill'){
     p.state='hurt'; p.t=F.stun; p.iframe=Math.max(p.iframe,F.iframe); p.kbx=-Math.cos(ang)*F.kb; p.kby=-Math.sin(ang)*F.kb;
   } else if(F.kb>0 && p.state!=='skill' && p.state!=='dodge'){ p.kbx=-Math.cos(ang)*F.kb; p.kby=-Math.sin(ang)*F.kb; }
   if(G.hp<=0){ G.hp=0; p.state='dead'; p.t=0; p.anim='die'; p.animP=null; A.play('die'); setTimeout(()=>{ G.mode='dead'; GD.UI.gameOver(); },1400); }
+  if(src&&src.boss&&src._noReach&&dmg>0) src._noReach=null; if(src&&src.boss&&dmg>0) src._noReachPath=false; // 20261204v：首领打中玩家 → 也清路径护盾 // 20261204u：首领重新打中玩家 → 清掉“够不着”护盾
   return 'hit';
 };
 G.float = function(x,y,text,color,big){ if(!G.settings.numbers && /^[-\d]/.test(text)) return; x+=U.rnd(-6,6); for(let k=0;k<4;k++){ if(!G.floats.some(f=>f.t<0.35&&Math.abs(f.x-x)<26&&Math.abs(f.y-y)<15)) break; y-=15; } G.floats.push({x,y,text,color,big,t:0}); }; // 20261204g：同处连击的数字往上错开一行，不叠成一团
@@ -173,7 +202,7 @@ G.useItem = function(id){ const s=G.s, it=GD.ITEMS[id]; if(!it||!s.inv[id]) retu
     if(GD.POTION_CAP&&GD.POTION_CAP[id]&&(G.potionCd||0)>0){ G.toastLow('药还没化开'); return false; }
     if((it.heal||it.healPct)&&G.hp>=G.stats.maxhp&&!it.mpheal){ G.toastLow('气血已满'); return false; }
     let healed=0; if(it.heal||it.healPct){ healed=GD.potionHeal(id,G.stats.maxhp); G.hp=Math.min(G.stats.maxhp,G.hp+healed); }
-    if(it.mpheal) G.mp=Math.min(G.stats.maxmp,G.mp+it.mpheal); G.takeItem(id,1); A.play('pickup'); G.fx.ring(G.p.x,G.p.y-16,30,'#7fe08a');
+    if(it.mpheal) G.mp=Math.min(G.stats.maxmp,G.mp+it.mpheal); G.takeItem(id,1); if(it.heal||it.healPct) G.hintEvent('potion'); A.play('pickup'); G.fx.ring(G.p.x,G.p.y-16,30,'#7fe08a');
     if(healed) G.float(G.p.x,G.p.y-50,'+'+healed,'#7fe08a');
     if(GD.POTION_CAP&&GD.POTION_CAP[id]){ G.potionCd=2; if(G.p) G.p.atkLock=0.25; }
     return true; }
@@ -195,7 +224,7 @@ G.questGoal = id=>{ const st=G.questStage(id); if(!st||!st.goal) return null; re
 G.capCheck = function(){ const s=G.s; if(s.f.cap1&&s.f.cap2&&s.f.cap3&&!s.qd.s_qiu) G.pending.push({t:0.3,script:'cap_done'}); G.refreshNpcs(); };
 
 // ---------- 剧情执行 ----------
-const CMDS={c:1,l:1,g:1,if:1,f:1,give:1,take:1,gold:1,xp:1,q:1,qd:1,skill:1,shop:1,fight:1,map:1,save:1,ending:1,fn:1,end:1,tip:1,heal:1,grace:1,move:1,wait:1,cam:1,fade:1,face:1};
+const CMDS={c:1,l:1,g:1,if:1,f:1,give:1,take:1,gold:1,xp:1,q:1,qd:1,skill:1,shop:1,fight:1,map:1,save:1,ending:1,fn:1,end:1,tip:1,heal:1,grace:1,cine:1,move:1,wait:1,cam:1,fade:1,face:1};
 const SCENE_CMDS={move:1,wait:1,cam:1,fade:1,face:1};
 // ---------- 过场演出 ----------
 // ['move',谁,x,y,{speed,nowait}]  谁='player' 或本图 NPC 的 id；x,y 为格坐标；默认等走到再继续，nowait 则边走边往下念
@@ -249,12 +278,12 @@ G.sceneFinish = function(){ // 剧本结束：没走完的直接落位
   const sc=G.scene; if(sc){ for(const a of sc.acts){ if(a.k==='move'&&a.path.length){ const l=a.path[a.path.length-1]; setPos(a.a,l.x,l.y); setAnim(a.a,'idle'); } if(a.k==='fade') G.fadeA=a.to; } }
   G.scene=null; G.camHold=null; if(G.p&&G.p.anim==='walk') G.p.anim='idle';
 };
-G.runScript = function(id){ const steps=GD.SCRIPTS[id]; if(!steps){ console.warn('无脚本',id); return; } G.sceneFinish(); G.script={id,steps,i:0,cine:steps.some(x=>SCENE_CMDS[x[0]])}; G.mode='dialog'; G.p.state=G.p.state==='dead'?'dead':'move'; G.p.blockT=-1; G.step(); };
+G.runScript = function(id){ if(G.script&&G.script.nb){ if(id===G.script.id){ G.nbAdvance(); return; } G.nbFinish(); } const steps=GD.SCRIPTS[id]; if(!steps){ console.warn('无脚本',id); return; } G.hintEvent&&G.hintEvent('script'); G.sceneFinish(); const nb=!!(GD.NB_SCRIPTS&&GD.NB_SCRIPTS[id]); G.script={id,steps,i:0,cine:steps.some(x=>SCENE_CMDS[x[0]]),nb}; if(nb){ G.nb={at:0,auto:0,n:0,total:steps.filter(x=>!CMDS[x[0]]).length}; } else G.mode='dialog'; G.p.state=G.p.state==='dead'?'dead':'move'; G.p.blockT=-1; G.step(); };
 G.step = function(){
   const sc=G.script; if(!sc) return; const s=G.s;
   while(sc.i<sc.steps.length){
     const st=sc.steps[sc.i++]; const cmd=st[0];
-    if(!CMDS[cmd]){ GD.UI.say(cmd,st[1]); return; }
+    if(!CMDS[cmd]){ if(sc.nb){ GD.UI.nbSay(cmd,st[1],++G.nb.n,G.nb.total); G.nb.at=performance.now(); const L=(st[1]||'').length; G.nb.auto=Math.max(3.5,1.0+0.16*L)*1000; return; } GD.UI.say(cmd,st[1]); return; }
     if(cmd==='c'){ const opts=st[1].filter(o=>!o[2]||o[2](s)); GD.UI.choices(opts.map(o=>o[0]),k=>{ const lab=opts[k][1]; if(lab) G.jump(lab); G.step(); }); return; }
     if(SCENE_CMDS[cmd]){ const a=sceneAct(st); if(a){ G.scene.block=a; G.mode='scene'; GD.UI.hideDialog(); return; } continue; }
     if(cmd==='l') continue;
@@ -272,7 +301,8 @@ G.step = function(){
     if(cmd==='save'){ G.save('auto',true); continue; }
     if(cmd==='grace'){ G._graceNext=st[1]||2; continue; } // 20261204e：对白结束后给一段缓冲（敌人按兵不动、玩家无敌），见 endScript
     if(cmd==='fn'){ st[1](s,G); G.recalc(); continue; }
-    if(cmd==='tip'){ if(G.settings.hints){ const t=typeof st[1]==='function'?st[1]():st[1]; if(t){ GD.UI.hideDialog(); G.mode='tip'; GD.UI.tip(t,{wait:true,onClose:()=>{ if(G.mode==='tip') G.mode='dialog'; G.step(); }}); return; } } continue; }
+    if(cmd==='tip'){ const t=typeof st[1]==='function'?st[1]():st[1]; if(t) GD.UI.tip(t); continue; } // 20261209：脚本 tip 一律非阻塞（UI.tip 自己读 settings.hints；对白打开时先排队）
+    if(cmd==='cine'){ GD.UI.hideDialog(); G.mode='scene'; GD.UI.showHUD(false); GD.UI.cine(GD.CINES[st[1]],{onDone:()=>{ GD.UI.showHUD(true); if(G.script&&G.mode==='scene'){ G.mode='dialog'; G.step(); } }}); return; } // 20261209：全屏演出（可跳过），演出结束继续往下执行脚本
     if(cmd==='shop'){ GD.UI.hideDialog(); GD.UI.shop(st[1],()=>{ G.mode='dialog'; G.step(); }); G.mode='menu'; return; }
     if(cmd==='fight'){ break; }
     if(cmd==='map'){ G.sceneFinish(); G.script=null; GD.UI.hideDialog(); G.fadeToMap(st[1],st[2],st[3]); return; }
@@ -281,8 +311,20 @@ G.step = function(){
   }
   G.endScript();
 };
+// ---------- 非阻塞对白（20261209 第二轮）----------
+// 剧本 id 列在 GD.NB_SCRIPTS 里时，台词不弹底部对话框、不切 mode，而是显示顶部「对白条」；玩家照常走、打、交互。
+// 推进：自动（每句 max(3.5, 1.0+0.16×字数) 秒）；或在与该 NPC 的交谈范围内按 E／点「交谈」提示；或点对白条本身。
+G.nbAdvance = function(){ const sc=G.script; if(!sc||!sc.nb) return; G.step(); };
+G.nbFinish = function(){ let guard=0; while(G.script&&G.script.nb&&guard++<200){ const sc=G.script; if(sc.i>=sc.steps.length){ G.endScript(); break; } G.step(); } };
+G.nbTick = function(dt){
+  const sc=G.script; if(!sc||!sc.nb||!G.nb||G.mode!=='play') return;
+  const age=performance.now()-G.nb.at;
+  if(age>=G.nb.auto){ G.nbAdvance(); return; }
+  if(age>350){ const p=G.p, n=G.npcs.find(x=>x.id===sc.id.split('_')[0]);
+    if(n&&Math.hypot(n.px-p.x,n.py-p.y)<46&&I.pressed['interact']){ I.hit('interact'); G.nbAdvance(); } }
+};
 G.jump = function(lab){ const sc=G.script; const k=sc.steps.findIndex(x=>x[0]==='l'&&x[1]===lab); if(k>=0) sc.i=k+1; };
-G.endScript = function(){ G.sceneFinish(); G.fadeA=0; G.script=null; GD.UI.hideDialog(); G.mode='play';
+G.endScript = function(){ G.sceneFinish(); G.fadeA=0; const wasNb=!!(G.script&&G.script.nb); G.script=null; if(wasNb){ G.nb=null; GD.UI.nbHide(); } GD.UI.hideDialog(); G.mode='play';
   if(G._graceNext){ const g=G._graceNext; G._graceNext=0; G.graceT=g; if(G.p) G.p.iframe=Math.max(G.p.iframe||0,g); if(G.p) G.float(G.p.x,G.p.y-62,'凝神','#d8c48a'); } setTimeout(()=>GD.UI.flushToasts&&GD.UI.flushToasts(),0); G.recalc(); G.refreshSpawns(); G.refreshNpcs(); G.map.refreshGates(G.s); };
 G.finishGame = function(){ const s=G.s; s.q.main=99; s.f.ended=s.f.end_kill?'kill':'court'; G.save('auto',true); G.mode='ending'; A.playBgm('ending'); GD.UI.ending(s.f.ended); };
 
@@ -332,8 +374,9 @@ G.openChest = function(c){ const s=G.s; s.chests[c.id]=1; A.play('pickup'); for(
 
 // ---------- 每帧 ----------
 G.update = function(dt){
+  if(G.nbTick) G.nbTick(dt);
   G._hsAcc=Math.max(0,(G._hsAcc||0)-dt*0.5);
-  const s=G.s; G.rt.frame++; G.stepZoom(dt);
+  const s=G.s; G.rt.frame++; G.stepZoom(dt); if(GD.hintTick) GD.hintTick(dt); if(G._guideHold>0&&G.mode==='play'&&!G.script){ const n=performance.now(); if(G._guideAt==null) G._guideAt=n; G._guideHold=Math.max(0,3-(n-G._guideAt)/1000); }
   if(G.mode==='play'||G.mode==='dialog'||G.mode==='scene') s.time+=dt;
   if(G.mode==='scene'||(G.mode==='dialog'&&G.scene)) G.sceneTick(dt); // 演出：锁输入，只推进走位/镜头/淡入淡出
   if(G.mode==='play') G.syncBgm(dt);
@@ -349,11 +392,12 @@ G.update = function(dt){
   if(I.hit('menu')){ GD.UI.menu('bag'); return; }
   if(I.hit('quest')){ GD.UI.menu('quest'); return; }
   if(G.hitstop>0){ G.hitstop-=dt; return; }
-  let sdt=dt; if(G.slow>0){ G.slow-=dt; sdt*=0.35; }
+  let sdt=dt; if(G.slow>0){ G.slow-=dt; sdt*=(G.slowK||0.35); }
   const p=G.p; GD.updatePlayer(G,p,sdt);
   if(G.graceT>0) G.graceT=Math.max(0,G.graceT-sdt);
   for(const e of G.enemies) GD.updateEnemy(G,e,sdt);
   if(GD.separateUnits) GD.separateUnits(G,sdt);
+  if(GD.bossLeashClamp) for(const e of G.enemies) GD.bossLeashClamp(e); // 20261204q：单位互相推开之后再夹一次首领西界
   G.enemies=G.enemies.filter(e=>!(e.dead&&e.t>1.4));
   // 投射物
   for(const pr of G.projs){ pr.life-=sdt; pr.x+=pr.vx*sdt; pr.y+=pr.vy*sdt;
@@ -388,11 +432,11 @@ G.update = function(dt){
   else I.hit('interact'); // 战斗中误按 E 只吞掉，不重开对话、不暂停
   // 镜头
   G.stepCam(dt);
-  if(G.shakeT>0){ G.shakeT-=dt; if(G.shakeT<=0){ G.shakeA=0; G.shakeDur=0; } }
+  if(G.shakeT>0){ if(G._shSkip) G._shSkip=false; else G.shakeT-=dt; if(G.shakeT<=0){ G.shakeA=0; G.shakeDur=0; } }
 };
 GD.SPR_H=function(a){
   if(!a) return 46;
-  if(a.kind==='player') return 71; // 20261204g：沈砚战斗精灵实测可视高 71（原写 46，镜头/血条会少算头顶 25 像素）
+  if(a.kind==='player') return 78; // 20261204p：沈砚 v2.1 可视高 76–78（待机实测）；原 71
   const id=(a.D&&a.D.look)||a.look||a.type;
   if(GD.VOL2&&GD.VOL2.scale) return {daoba:100,leijiu:90,liu:87,qin:61,qin_boss:97,kuilei:88,heiyi:70,douzi:40,zeidun:52,lang:42}[id]||48; // 雷九/傀儡按 scale 缩后的实际可视高
   return {daoba:100,leijiu:112,liu:87,qin:61,qin_boss:97,kuilei:107,heiyi:70,douzi:40,zeidun:52,lang:42}[id]||48;

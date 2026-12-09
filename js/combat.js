@@ -31,7 +31,7 @@ GD.updatePlayer = function(G,p,dt){
   if(p.atkLock>0) p.atkLock-=dt; if(G.potionCd>0) G.potionCd=Math.max(0,G.potionCd-dt);
   G.mp=Math.min(S.maxmp,G.mp+S.mpregen*dt);
   // 击退
-  if(Math.abs(p.kbx)+Math.abs(p.kby)>1){ GD.moveActor(G.map,p,p.kbx*dt,p.kby*dt); p.kbx*=Math.pow(0.002,dt); p.kby*=Math.pow(0.002,dt); }
+  if(Math.abs(p.kbx)+Math.abs(p.kby)>1){ GD.moveActor(G.map,p,p.kbx*dt,p.kby*dt); const kd=p.kbL?Math.exp(-p.kbL*dt):Math.pow(0.002,dt); p.kbx*=kd; p.kby*=kd; }
   if(I.hit('potion')) G.useBestPotion('hp'); if(I.hit('potion2')) G.useBestPotion('mp');
   const mv=I.moveVec();
   if(p.comboTimer>0){p.comboTimer-=dt; if(p.comboTimer<=0)p.combo=0;}
@@ -53,6 +53,7 @@ GD.updatePlayer = function(G,p,dt){
   if(p.state==='attack'){
     p.t+=dt; const d=ATK_DUR[p.combo-1], W=GD.playerWindup(p.combo), k=(p.t-W)/d; // k<0 = 蓄力段
     if(k>=0&&k<0.35){ const l=(p.combo===3?160:90)*dt; GD.moveActor(G.map,p,Math.cos(p.face)*l,Math.sin(p.face)*l); }
+    if((GD.FEEL2&&GD.FEEL2.on)){ const th=W+0.42*d, TL=GD.FEEL2.tl; if(!p.swingDone&&p.t>=th-TL.swing[p.combo-1]){ p.swingDone=true; A.play('swing'); } if(!p.slashDone&&p.t>=th-TL.slash){ p.slashDone=true; G.fx.slash(p.x,p.y-14,p.face,58+(p.combo===3?10:0),p.combo===3?2.6:2.2,p.combo); } }
     if(!p.hitDone && k>=0.42){ p.hitDone=true; meleeHit(G,p,p.combo); }
     if(I.peek('attack')&&k>0.3&&p.combo<3){ I.hit('attack'); p.queued=true; }
     if(k>0.55&&I.peek('dodge')){ I.hit('dodge'); return startDodge(G,p,mv); }
@@ -79,12 +80,13 @@ function startAttack(G,p){
   if(p.state!=='attack'){ p.combo = p.comboTimer>0? (p.combo%3)+1:1; } else p.combo++;
   p.comboTimer=0;
   if(p.combo>3) p.combo=1;
-  p.state='attack'; p.t=0; p.hitDone=false; p.queued=false; autoAim(G,p); A.play('swing');
+  if(p.combo===3&&G.hintEvent) G.hintEvent('combo3');
+  p.state='attack'; p.t=0; p.hitDone=false; p.queued=false; autoAim(G,p); p.swingDone=false; p.slashDone=false; if(!(GD.FEEL2&&GD.FEEL2.on)){ p.swingDone=true; A.play('swing'); }
   G.st=Math.max(0,G.st-4);
 }
 function startDodge(G,p,mv){
   if(G.st<22){ G.toastLow('体力不足'); return; }
-  G.st-=22; p.stRegenDelay=0.7; p.state='dodge'; p.t=0; p.iframe=0.22; p.dashAng = mv.l>0.1? Math.atan2(mv.y,mv.x) : p.face+Math.PI; p.perfectUsed=false; A.play('dodge');
+  G.st-=22; p.stRegenDelay=0.7; G.hintEvent&&G.hintEvent('dodge'); p.state='dodge'; p.t=0; p.iframe=0.22; p.dashAng = mv.l>0.1? Math.atan2(mv.y,mv.x) : p.face+Math.PI; p.perfectUsed=false; A.play('dodge');
   const side=p.dashAng+Math.PI/2; G.fx.dust(p.x+Math.cos(side)*8,p.y+Math.sin(side)*4,0.4); G.fx.dust(p.x-Math.cos(side)*8,p.y-Math.sin(side)*4,0.4);
   G.fx.trail(p,true);
 }
@@ -97,14 +99,14 @@ function startSkill(G,p,id){
   if(id==='pojun') G.fx.trail(p,true);
 }
 function meleeHit(G,p,combo){
-  const reach=58+(combo===3?10:0), arc=combo===3?2.6:2.2; let any=false;
+  const reach=58+(combo===3?10:0), arc=combo===3?2.6:2.2; let any=false; G._swing={n:0};
   for(const e of G.enemies){ if(e.dead) continue; const d=U.dist(p,e); if(d>reach+e.r) continue;
     if(Math.abs(U.angDiff(p.face,U.ang(p,e)))>arc/2 && d>e.r+6) continue;
     G.damageEnemy(e,ATK_MULT[combo-1],{kb:combo===3?240:(combo===2?130:110),poise:combo===3?40:12,from:p,mv:'atk'+combo}); any=true; }
-  G.fx.slash(p.x,p.y-14,p.face,reach,arc,combo);
+  G._swing=null; if(!p.slashDone) G.fx.slash(p.x,p.y-14,p.face,reach,arc,combo); p.slashDone=true;
   if(!any) G.breakables && G.breakables(p);
 }
-function circleHit(G,p,rad,mult,o){ for(const e of G.enemies){ if(e.dead) continue; if(U.dist(p,e)<=rad+e.r) G.damageEnemy(e,mult,Object.assign({from:p},o)); } }
+function circleHit(G,p,rad,mult,o){ G._swing={n:0}; for(const e of G.enemies){ if(e.dead) continue; if(U.dist(p,e)<=rad+e.r) G.damageEnemy(e,mult,Object.assign({from:p},o)); } G._swing=null; }
 function dashHit(G,p,mult){ for(const e of G.enemies){ if(e.dead||p.hitSet.has(e)) continue; if(U.dist(p,e)<=e.r+26){ p.hitSet.add(e); G.damageEnemy(e,mult,{kb:200,poise:60,guardBreak:true,from:p,mv:'pj'}); } } }
 
 // ---------------- 敌人 ----------------
@@ -147,18 +149,78 @@ function waitTurn(G,e,p,d){
 }
 function inFightEllipse(e,p){ const dx=(e.x-p.x)/260, dy=(e.y-p.y)/108; return dx*dx+dy*dy<=1; }
 GD.updateEnemy = function(G,e,dt){
+  // 20261204r：战斗策划营地修（daoba-camp-pace-q.md §四）：玩家在 leash 线外 1.25 格（x<78.75）超过 1.5 秒，首领不追、回台；此情形回台不回血（_outRet）
+  if(e.bossLeashX&&e.boss&&!e.dead){ e._outT=GD.bossOut(e,G.p)?(e._outT||0)+dt:0; if(e._outT>1.5&&e.state==='chase'){ e.state='return'; e.aggro=false; e._outRet=true; } }
+  if(e._outRet&&e.state!=='return') e._outRet=false;
+  GD.bossReachTick(G,e,dt); GD.bossStall(G,e,dt);
+  GD._updateEnemy0(G,e,dt);
+  GD.bossUnstick(G,e,dt);
+  // 20261204q：首领西界牵引（g_daoba bossLeashX=80）：首领本体（含突进、击退）不出西门；20261204r：加 bossBox 南北东界（木栅内）
+  GD.bossLeashClamp(e);
+};
+// 20261204r（品质 q 抽查 §3-3）：首领 chase 0.8 秒位移 <0.3 格且离玩家 >90px，就沿「朝玩家方向的切线」侧移 0.6 秒（左右交替），不再原地发呆
+GD.bossUnstick=function(G,e,dt){ if(e._detour){ if(e._stk) e._stk.t=0; return; } if(!e.boss||e.dead||e.state!=='chase'||G.mode!=='play'||G.graceT>0) { if(e._stk) e._stk.t=0; return; }
+  const p=G.p; if(e.bossLeashX&&p.x<e.bossLeashX*32) return; const st=e._stk||(e._stk={t:0,x:e.x,y:e.y,side:1,sideT:0});
+  if(st.sideT>0){ st.sideT-=dt; const a=Math.atan2(p.y-e.y,p.x-e.x)+st.side*Math.PI/2*0.8; GD.moveActor(G.map,e,Math.cos(a)*e.D.spd*dt,Math.sin(a)*e.D.spd*dt); e.anim='walk'; }
+  st.t+=dt; if(st.t>=0.8){ const mv=Math.hypot(e.x-st.x,e.y-st.y), d=Math.hypot(p.x-e.x,p.y-e.y); if(mv<0.3*32&&d>90&&st.sideT<=0){ st.side=-st.side; st.sideT=0.6; e._unstuckN=(e._unstuckN||0)+1; } st.t=0; st.x=e.x; st.y=e.y; } };
+// 20261204s（品质 r 抽查 §4）：首领 chase 中离玩家远于近战范围、2 秒内离玩家的距离没近 16px 且人没走出 64px（卡墙角 / 隔墙）：
+//   先沿 A*（GD.findPath，格碰撞图）绕路 3 秒；绕路找不到路、或 8 秒内再次卡住，就回台（不回血，4 秒内不再仇恨）。
+GD.bossStall=function(G,e,dt){ if(!e.boss||e.dead) return;
+  if(e._recallT>0) e._recallT-=dt; if(e._detour){ e._detour.t-=dt; if(e._detour.t<=0) e._detour=null; }
+  const p=G.p, ST=e.state==='chase'||e.state==='windup'||e.state==='active'||e.state==='recover';
+  if(!ST||!e.aggro||G.mode!=='play'||G.graceT>0||!p||p.state==='dead'||e.phaseIframe>0){ e._sg=null; if(e.state==='return'||e.state==='idle') e._detour=null; return; }
+  const d=Math.hypot(p.x-e.x,p.y-e.y), S=e._sg||(e._sg={t:0,d0:d,x:e.x,y:e.y,last:-99});
+  // 20261204t：只有“想追却挪不动”才算卡——chase 态，或隔着墙/障碍（无直视线）时的前摇/出招/收招。判据是首领自己的位移（2 秒窗口里没挪出 40px），不是“离玩家近没近”（玩家后退/闪避拉开距离时首领原地收招是正常攻防，s 版把它当卡住回台，营地 stand 胜率 6/12）。
+  const reach=(e.r||14)+(p.r||10)+70, lf=GD.lineFree(G.map,e,p,4);
+  let counting=(d>reach||!lf)&&(e.state==='chase'||!lf)&&!(e.hsT>0)&&!(e.flinchT>0)&&!e._detour;
+  // 20261204w：攻击态（windup/active/recover）且（离玩家 ≤reach+32 并有直视线）→ 从不计卡（4.2s 前摇误判卡住→回台→_noReach 粘住）；另加：攻击态且 d≤reach（近战范围内）→ 也不计卡。NE/NW 角 lineFree 恒 false，只有前半句时 (90.7,9)/(80.3,10.6) 仍偶发前摇中判卡回台（50 局 spam 2 局 0 掉血）；北侧夹道首领跳砸 d≈107–163 > reach 98，不受后半句影响（sweep B4 不变）。
+  if((e.state==='windup'||e.state==='active'||e.state==='recover')&&((d<=reach+32&&lf)||d<=reach)) counting=false;
+  if(!counting){ if(e._noReach&&lf&&d<=reach) e._noReach=null; S.t=0; S.d0=d; S.x=e.x; S.y=e.y; return; }
+  S.t+=dt; if(S.t<2) return;
+  const prog=S.d0-d, mv=Math.hypot(e.x-S.x,e.y-S.y); S.t=0; S.d0=d; S.x=e.x; S.y=e.y;
+  if(mv>=40) return;
+  e._stallN=(e._stallN||0)+1;
+  const recent=e.at-S.last<10; S.last=e.at;
+  const path=recent?null:GD.findPath(G.map,e,p,{r:e.r,margin:16,maxN:4000,fat:(e.r||0)>16});
+  if(path&&path.length>1){ e._detour={path,t:5}; }
+  else { e.state='return'; e.aggro=false; e._outRet=true; e._recallT=6; e._detour=null; e._stallRecall=(e._stallRecall||0)+1;
+    // 20261204u（品质 t 审查）：因“够不着”回台时，记下玩家当时的位置；玩家仍在该点 64px 内（没换地方）时首领不吃伤害，堵住寨内北侧夹道 (88,5) 等首领进不去的点的零风险白打（首领回台→6 秒护盾过期→镇岳再打→再追再卡 的循环）。
+    e._noReach={x:p.x,y:p.y}; }
+};
+// 20261204s（品质 r 抽查 §1；战斗策划 proposed_r2_bossOut.diff，品质确认）：南/北/东界取木栅外沿——墙格 row23 下沿 y=768、row3 上沿 y=96、col93 右沿 x=3008；玩家贴墙站（南 y≥774.6、北 y≤90.5、东 x≥3019）都算寨外。西界仍是牵引线 bossLeashX*32-40
+// 20261204u：低频（每 0.5 秒）用胖体 A*（fat：首领 r=18 过不了窄巷）检查首领能否走到玩家；找不到路且玩家不在首领近战范围内 → 首领“够不着”护盾（不等 2 秒卡住判定，堵住开战第一下镇岳）。玩家能走到 → 清。
+GD.bossReachTick=function(G,e,dt){ if(!e.boss||e.dead||!e.bossLeashX) return; const p=G.p; if(!p||p.state==='dead'||G.mode!=='play') return;
+  const d=Math.hypot(p.x-e.x,p.y-e.y), reach=(e.r||14)+(p.r||10)+70;
+  // 20261204w：首领处于攻击态（前摇/出招/收招）且离玩家 ≤reach+32 → 视为够得着，清 _noReachPath/_noReach；每帧检查，不等 0.5 秒的 A* 节拍。
+  //   加距离上限：首领会从台上/北墙内侧远处（d≈140–240）朝躲在北侧夹道的玩家起跳砸前摇，不限距离会在这些点把护盾清掉约 3.5 秒（v 一直开着）；reach+64 时北侧 (92.5,5) d≈139–142 仍会被清。NE/NW 角近战 d≈40–80。
+  const atkNear=(e.state==='windup'||e.state==='active'||e.state==='recover')&&d<=reach+32;
+  if(atkNear){ e._noReachPath=false; e._noReach=null; }
+  if(e._rcT==null) e._rcT=0.1; e._rcT-=dt; if(e._rcT>0) return; e._rcT=0.5;
+  const path=GD.findPath(G.map,e,p,{r:e.r,margin:16,maxN:4000,fat:(e.r||0)>16});
+  if(path) e._noReach=null; // 20261204w：胖体 A* 有路 → 玩家其实够得着，清掉 _noReach
+  if(path||(d<=reach&&GD.lineFree(G.map,e,p,4))||atkNear){ e._noReachPath=false; e._noReach=null; if(d<=reach&&GD.lineFree(G.map,e,p,4)) e._noReach=null; /* 20261204v：近战范围内且有直视线 → 卡住回台记下的 _noReach 也清（否则首领回台后回不来打，误护盾粘住） */ } // 20261204v（品质 u 审查）：无路但玩家在近战范围且有直视线 → 也要清，否则护盾粘住
+  else { e._noReachPath=true; }
+};
+GD.bossShield=function(e,p){ return !!(e._recallT>0)||!!e._noReachPath||!!(p&&e._noReach&&Math.hypot(p.x-e._noReach.x,p.y-e._noReach.y)<=64)||GD.bossOut(e,p); }; // 20261204s：卡住回台的 6 秒内也不吃伤害（玩家蹲在首领进不去的夹角里，也别让他白打）
+GD.bossOut=function(e,p){ if(!p) return false; if(e.bossLeashX&&p.x<e.bossLeashX*32-40) return true; const B=e.bossBox; return !!(B&&(p.y>(B[3]+1)*32||p.y<B[1]*32||p.x>(B[2]+1)*32)); };
+GD.bossLeashClamp=function(e){ if(e.bossLeashX && e.boss && !e.dead){ const lim=e.bossLeashX*32+(e.r||14); if(e.x<lim){ e.x=lim; if(e.kbx<0) e.kbx=0; } }
+  if(e.bossBox && e.boss && !e.dead){ const B=e.bossBox, r=e.r||14, xa=B[0]*32+r, xb=B[2]*32-r, ya=(B[1]+1)*32+4, yb=B[3]*32-6; /* 木栅内：x 80..93、y 4..23（墙格内侧） */
+    if(e.x>xb){ e.x=xb; if(e.kbx>0) e.kbx=0; } if(e.x<xa){ e.x=xa; if(e.kbx<0) e.kbx=0; } if(e.y<ya){ e.y=ya; if(e.kby<0) e.kby=0; } if(e.y>yb){ e.y=yb; if(e.kby>0) e.kby=0; } } };
+GD._updateEnemy0 = function(G,e,dt){
+  if(e.hsT>0){ e.hsT-=dt; return; } // FEEL2：受击方额外顿帧
   const p=G.p; e.at+=dt; e.flash=Math.max(0,e.flash-dt*8);
-  if(e.dead){ e.t+=dt; e.anim='die'; e.animP=e.t>=0.8?1:e.t/0.8; return; }
+  if(e.dead){ if(e.kbL&&Math.abs(e.kbx)+Math.abs(e.kby)>1){ GD.moveActor(G.map,e,e.kbx*dt,e.kby*dt); const kd=Math.exp(-e.kbL*dt); e.kbx*=kd; e.kby*=kd; } e.t+=dt; e.anim='die'; e.animP=e.t>=0.8?1:e.t/0.8; return; }
   for(let i=0;i<e.cds.length;i++) e.cds[i]-=dt;
   if(e.poise<e.D.poise && e.at-(e.lastHitAt||0)>2.5) e.poise=e.D.poise;
-  if(Math.abs(e.kbx)+Math.abs(e.kby)>1){ GD.moveActor(G.map,e,e.kbx*dt,e.kby*dt); e.kbx*=Math.pow(0.001,dt); e.kby*=Math.pow(0.001,dt); }
+  if(Math.abs(e.kbx)+Math.abs(e.kby)>1){ GD.moveActor(G.map,e,e.kbx*dt,e.kby*dt); const kd=e.kbL?Math.exp(-e.kbL*dt):Math.pow(0.001,dt); e.kbx*=kd; e.kby*=kd; }
+  if(e.flinchT>0){ e.flinchT-=dt; if(e.state==='chase'){ e.anim='hurt'; return; } } // FEEL2：受击硬直，只停走位/选招，不打断已起的前摇和出招
   const d=U.dist(e,p), D=e.D;
   const boost=(e.type==='daoba'&&e.phase>=2)||(e.type==='liu'&&e.phase>=2)||((e.type==='leijiu'||e.type==='qin')&&e.phase>=3);
   const spd=D.spd*(boost?1.15:1);
-  if(!e.aggro && !(G.loadGrace>0) && p.state!=='dead' && d<(e.aggroR||D.aggro) && (d<120||GD.lineClear(G.map,e,p)) && !(e.zone&&!inZone(e.zone,p))){ G.alertGroup(e); }
+  if(!e.aggro && !(e._outT>1.5) && !(e._recallT>0) && !(G.loadGrace>0) && p.state!=='dead' && d<(e.aggroR||D.aggro) && (d<120||GD.lineClear(G.map,e,p)) && !(e.zone&&!inZone(e.zone,p))){ G.alertGroup(e); }
   if(e.boss){ e.phaseT=(e.phaseT||0)+dt; const np=wantedPhase(e);
     if(np>e.phase){ e.phase=np; e.flash=1; e.phaseIframe=1; e.seqI=0; e.phaseT=0; e.phaseUsed={};
-      G.projs.length=0; A.play('sfx_shouling_jieduan'); G.fx.ring(e.x,e.y-Math.round((GD.SPR_H(e)||48)*0.28),120,'#d8c48a'); G.shake(8,0.35); G.toast(D.name+(np===3?' 再无退路！':' 动了真怒！'));
+      G.projs.length=0; A.play('sfx_shouling_jieduan'); G.fx.ring(e.x,e.y-Math.round((GD.SPR_H(e)||48)*0.28),120,'#d8c48a'); if((GD.FEEL2&&GD.FEEL2.on)){ const BP=GD.FEEL2.bossPhase; G.shake(BP.sh[0],BP.sh[1]/1000); G.addHitstop(BP.a/1000); G.setSlow(BP.slowMs/1000,BP.slowK); } else G.shake(8,0.35); G.toast(D.name+(np===3?' 再无退路！':' 动了真怒！'));
       e.state='recover'; e.t=1.0; e.anim='idle'; }
     if(e.phaseIframe>0) e.phaseIframe=Math.max(0,e.phaseIframe-dt);
   }
@@ -172,7 +234,7 @@ GD.updateEnemy = function(G,e,dt){
   }
   if(e.state==='return'){
     const nv=navDir(G,e,e.home,dt,'navR'); const a=Math.atan2(nv.y,nv.x); GD.moveActor(G.map,e,nv.x*spd*dt,nv.y*spd*dt); e.face=a; e.dir=GD.dirOf(a); e.anim='walk';
-    if(!(e.at-(e.lastHitAt||-9)<2.5)) e.hp=Math.min(e.maxhp,e.hp+e.maxhp*0.3*dt); if(e.at-(e.lastHitAt||-9)<0.6 && !e.boss){ e.state='chase'; e.aggro=true; e._engagedUntil=e.at+4; return; } /* 回家路上被打：回头应战，且回血要停（否则打不动、也追不上） */ if(Math.hypot(e.home.x-e.x,e.home.y-e.y)<10){e.state='idle';e.aggro=false;} return;
+    if(!(e.at-(e.lastHitAt||-9)<2.5)&&!e._outRet) e.hp=Math.min(e.maxhp,e.hp+e.maxhp*0.3*dt); /* 20261204r：线外回台不回血 */ if(e.at-(e.lastHitAt||-9)<0.6 && !e.boss){ e.state='chase'; e.aggro=true; e._engagedUntil=e.at+4; return; } /* 回家路上被打：回头应战，且回血要停（否则打不动、也追不上） */ if(Math.hypot(e.home.x-e.x,e.home.y-e.y)<10){e.state='idle';e.aggro=false;} return;
   }
   if(p.state==='dead'){ e.state='idle'; e.aggro=false; return; }
   if(G.graceT>0&&e.state==='chase'){ const ang=U.ang(e,p); e.face=ang; e.dir=GD.dirOf(ang); e.anim='idle'; return; } // 20261204e：对白后的缓冲：已发现玩家的敌人原地对峙，不出招
@@ -209,8 +271,8 @@ GD.updateEnemy = function(G,e,dt){
       if(filtered.length) pick=filtered[Math.floor(Math.random()*filtered.length)];
     }
     if(seqStep>=0 && pick<0){ e._stepWait=(e._stepWait||0)+dt; if(e._stepWait>2.0){ e.seqI++; e._stepWait=0; } }
-    if(pick>=0){ e.atkI=pick; e.atk=D.attacks[pick]; if(e.boss&&!e._firstAtk){ e._firstAtk=1; e.atk=Object.assign({},e.atk,{windup:e.atk.windup*1.6}); } /* 20261204e：首领第一招前摇拉长 1.6 倍，红色预警看得清 */ e.state='windup'; e.t=0; e.chainLeft=e.atk.chain||0; e.used[pick]=true; (e.phaseUsed||(e.phaseUsed={}))[pick]=1; if(e.boss && pick===seqStep){ e.seqI=(e.seqI||0)+1; e._stepWait=0; } e.aimX=p.x; e.aimY=p.y; if(e.boss){ const A0=e.atk; if(A0.shape==='circle'||A0.shape==='jump'||((A0.shape==='proj'||A0.shape==='fan')&&(A0.pr==='wave'||A0.pr==='qi'))) A.play('sfx_shouling_xuli'); } return; }
-    if(e.boss && !inFightEllipse(e,p)){ const ang=U.ang(e,p); GD.moveActor(G.map,e,Math.cos(ang)*spd*1.3*dt,Math.sin(ang)*spd*1.3*dt); e.anim='walk'; return; }
+    if(pick>=0){ e.atkI=pick; e.atk=D.attacks[pick]; if((e.boss||e.openFirst)&&!e._firstAtk){ e._firstAtk=1; e.atk=Object.assign({},e.atk,{windup:e.atk.windup*1.6}); } /* 20261204e：首领第一招前摇拉长 1.6 倍，红色预警看得清 */ e.state='windup'; e.t=0; e.chainLeft=e.atk.chain||0; e.used[pick]=true; (e.phaseUsed||(e.phaseUsed={}))[pick]=1; if(e.boss && pick===seqStep){ e.seqI=(e.seqI||0)+1; e._stepWait=0; } e.aimX=p.x; e.aimY=p.y; if(e.boss){ const A0=e.atk; if(A0.shape==='circle'||A0.shape==='jump'||((A0.shape==='proj'||A0.shape==='fan')&&(A0.pr==='wave'||A0.pr==='qi'))) A.play('sfx_shouling_xuli'); } return; }
+    if(e.boss && !inFightEllipse(e,p)){ const nv=navDir(G,e,p,dt,'navB'); /* 20261204r：首领远距追击也走寻路（原来直线，被道具挡住就原地 chase） */ GD.moveActor(G.map,e,nv.x*spd*1.3*dt,nv.y*spd*1.3*dt); if(nv.via){ e.face=Math.atan2(nv.y,nv.x); e.dir=GD.dirOf(e.face); } e.anim='walk'; return; }
     // 走位
     let mx=0,my=0;
     const nv=(D.keep||d>(e.r+p.r+20))?navDir(G,e,p,dt,'navC'):null;
@@ -253,9 +315,10 @@ function navDir(G,e,tgt,dt,key){
   n.t-=dt; n.losT-=dt;
   const direct=()=>{ const a=Math.atan2(tgt.y-e.y,tgt.x-e.x); return {x:Math.cos(a),y:Math.sin(a),via:false}; };
   if(GD.navOff) return direct(); // 仅测试对照用：关闭寻路
+  if(e._detour&&key!=='navR'){ const P=e._detour.path; while(P.length&&Math.hypot(P[0].x-e.x,P[0].y-e.y)<8) P.shift(); if(P.length){ const dx=P[0].x-e.x, dy=P[0].y-e.y; /* 窄巷（一格宽）里先把垂直于前进方向的偏差对正再走，否则半径 14 的首领会卡在 1px 外 */ if(Math.abs(dy)>=Math.abs(dx)&&Math.abs(dx)>1&&Math.abs(dx)<12) return {x:Math.sign(dx),y:0,via:true}; if(Math.abs(dx)>Math.abs(dy)&&Math.abs(dy)>1&&Math.abs(dy)<12) return {x:0,y:Math.sign(dy),via:true}; const a=Math.atan2(dy,dx); return {x:Math.cos(a),y:Math.sin(a),via:true}; } e._detour=null; } // 20261204s：卡住后的绕路
   if(n.losT<=0){ n.losT=0.12; n.los=GD.lineFree(G.map,e,tgt,e.r); }
   if(n.los){ n.path=null; return direct(); }
-  if(n.t<=0){ n.t=0.3+Math.random()*0.2; n.path=GD.findPath(G.map,e,tgt,{r:e.r,margin:10,maxN:1200}); }
+  if(n.t<=0){ n.t=0.3+Math.random()*0.2; n.path=GD.findPath(G.map,e,tgt,{r:e.r,margin:10,maxN:1200,fat:(e.r||0)>16}); }
   if(n.path){
     while(n.path.length && Math.hypot(n.path[0].x-e.x,n.path[0].y-e.y)<8) n.path.shift();
     if(n.path.length){ const wp=n.path[0]; const a=Math.atan2(wp.y-e.y,wp.x-e.x); return {x:Math.cos(a),y:Math.sin(a),via:true}; }
