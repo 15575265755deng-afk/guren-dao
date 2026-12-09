@@ -108,7 +108,7 @@ GD.buildMap = function(id){
   const D = GD.MAPS[id]; const w=D.w,h=D.h;
   const tiles = new Uint8Array(w*h).fill(D.base);
   const block = new Uint8Array(w*h);
-  const props=[], gates=[], decals=[]; const rng=U.seeded(D.seed);
+  const props=[], gates=[], decals=[]; const rng=U.seeded(D.seed); let treeCall=0;
   const reserved=[]; const res=(x,y)=>reserved.push([x,y]);
   if(D.start) res(D.start.x,D.start.y);
   (D.npcs||[]).forEach(n=>res(n.x,n.y)); (D.chests||[]).forEach(c=>res(c.x,c.y)); (D.nodes||[]).forEach(n=>res(n[1]+.5,n[2]+.5));
@@ -128,6 +128,8 @@ GD.buildMap = function(id){
     gate(gid,x,y,open,vertical,kind){ gates.push({id:gid,x,y,w:vertical?1:3,h:vertical?3:1,open,vertical:!!vertical}); },
     decal(kind,x,y,o){ o=o||{}; decals.push({kind,x,y,ang:o.ang||0,flip:!!o.flip,a:o.a==null?1:o.a}); },
     trees(x,y,ww,hh,n,kinds){
+      // 20261204n：有冻结数据（js/data_trees.js）的地图按坐标种树，不再用共享随机序列（否则改出生点会让树整张图重排）
+      const fx=GD.FIXED_TREES&&GD.FIXED_TREES[id]; if(fx){ const L=fx[treeCall++]||[]; for(const [k,tx,ty] of L) B.prop(k,tx,ty); return; }
       let tries=0,placed=0;
       while(placed<n&&tries<n*30){ tries++;
         const tx=x+Math.floor(rng()*ww), ty=y+Math.floor(rng()*hh);
